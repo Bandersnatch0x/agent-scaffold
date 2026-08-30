@@ -1,0 +1,9 @@
+{
+  "name": "{{plugin-name}}",
+  "description": "{{plugin-description}}",
+  "descriptionZh": "{{plugin-description-zh}}",
+  "version": "{{plugin-version}}",
+  "skills": [
+    "./skills/{{skill-name}}"
+  ]
+}
