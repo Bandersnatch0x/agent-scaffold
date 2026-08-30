@@ -1,0 +1,57 @@
+# 槽位表:agents 资产模板集(票 #9 范围)
+
+与 `templates/SLOTS.md`(票 #10,skill / plugin 骨架)**同语法,分票登记**。
+本表为登记表而非装配件,不带印章槽;寻址已裁:模板住本仓 `templates/`,装配命令直读固定 clone 路径,装配产物盖印章。
+
+## 槽位语法(钦定,与 #10 一致)
+
+- **`{{kebab-case-slot}}` = 必填槽位**:装配时由 agent 扫描目标仓库或询问用户后整体替换(含双花括号)。
+- **装配指引注释 = 现场说明,填毕即删**:正文用 `<!-- 装配指引:… -->`,frontmatter / YAML 用行内 `# …`。
+- **印章行永久保留**:`<!-- scaffold-stamp: agent-scaffold/<模板路径>@{{template-commit}} -->` 置于 frontmatter(如有)或文首之后,填 commit 后不删。
+- **可选段用成对标记**:`<!-- 可选段:<名> 开 -->` … `<!-- 可选段:<名> 关闭 -->`;启用 = 删除标记保留段内内容,不启用 = 连同标记整段删除。
+- **变体用文件,不用条件块**。
+
+## 文件清单与装配落点
+
+| 模板 | 装配落点 |
+| --- | --- |
+| `templates/agents/AGENTS.md` | 仓根 `AGENTS.md` |
+| `templates/agents/CLAUDE.md` | 仓根 `CLAUDE.md`(全文一行 @ 引用;可选 local 对见其装配指引) |
+| `templates/agents/dev-workflow.md` | `{{agents-doc-dir}}/dev-workflow.md`(默认 `docs/agents/`) |
+| `templates/agents/issue-tracker.md` | `{{agents-doc-dir}}/issue-tracker.md`(默认 `docs/agents/`) |
+| `templates/agents/SLOTS.md` | 不装配(登记表) |
+
+## 装配参数(非槽位,先于填槽问定)
+
+| 参数 | 默认 | 作用 |
+| --- | --- | --- |
+| 语言 | 中文 | 全套装配件正文语言;机器面(frontmatter、字段名)保持英文;同步 AGENTS.md「工作语言」条 |
+| 多代理执行 | 关 | 开 = 保留 dev-workflow.md「多代理执行纪律」可选段与 issue-tracker.md 票据纪律中的指针行;关 = 两处连同标记整段删除 |
+
+## 槽位登记
+
+| 槽位(条目 / 子槽) | 出现于 | 填法 | 默认值 | 校验 |
+| --- | --- | --- | --- | --- |
+| 出口判据:`{{exit-routing}}` `{{exit-wayfinding}}` `{{exit-grilling}}` `{{exit-spec}}` `{{exit-tickets}}` `{{exit-implement}}` `{{exit-review}}` | dev-workflow.md 流水线表 | 问答(按模板装配指引中的默认建议逐阶段确认) | 见模板装配指引 | 每槽非空,可判定真假 |
+| 门禁命令:`{{gate-commands}}`、`{{regen-commands}}` | AGENTS.md 门禁段、工作规则「生成物勿手改」条 | 扫描仓库脚本与持续集成配置提案,问答确认 | 无(必答);无生成器时 `{{regen-commands}}` 处删除该规则条 | 命令可在仓根执行 |
+| tracker 路由:`{{tracker-routing}}` | AGENTS.md 开工前指针、issue-tracker.md 文首 | 问答 | 全部本地票 | 非空;含「本地票」时本地票格式可选段必装 |
+| 权威文档指针:`{{authoritative-docs}}` | AGENTS.md 开工前指针 | 扫描现有文档提案,问答确认 | 「本文件即权威」 | 所指文件存在 |
+| 决策落点:`{{decision-landing}}`、`{{glossary-landing}}` | AGENTS.md 开工前指针 | 扫描 + 问答 | 持久区下 `decisions/`、`glossary.md` | 路径存在或装配时创建 |
+| 票落点:`{{ticket-landing}}` | issue-tracker.md 文首 | 问答 | 持久区下 `tickets/` | 与 tracker 路由一致 |
+| 验收登记面:`{{review-registry}}` | dev-workflow.md 进入规则 | 问答 | 票的 Log | 非空 |
+| research 落点值:`{{research-landing}}` | dev-workflow.md 通用纪律 | 问答 | `research/<主题>` 分支(不并入 main) | 非空 |
+| 装配文档落点:`{{agents-doc-dir}}` | AGENTS.md 开工前指针与验收段、本表文件清单 | 扫描既有布局(如已有约定的代理文档目录)+ 问答 | `docs/agents` | 目录存在或装配时创建 |
+| 产物目录名:`{{temp-dir}}`、`{{persist-dir}}` | AGENTS.md 工作规则、dev-workflow.md 全量测试纪律 | 反向提炼优先:扫描到既有产物目录约定则采既有;无则问答 | `.agent/tmp/`(入 .gitignore)、`.agent/keep/`(仅兜底无约定的新仓) | 两值不同;根级合计不超过既有杂项 + 1 |
+| 命令绑定表:`{{cmd-routing}}` `{{cmd-wayfinding}}` `{{cmd-grilling}}` `{{cmd-spec}}` `{{cmd-tickets}}` `{{cmd-implement}}` `{{cmd-review}}` `{{cmd-nudge}}` `{{cmd-debate}}` | dev-workflow.md 依赖段 | 问答(列用户环境实际命令) | 手动 | 命令在用户环境存在,或值为「手动」 |
+| triage 标签映射列:`{{triage-label-pending}}` `{{triage-label-info}}` `{{triage-label-agent}}` `{{triage-label-human}}` `{{triage-label-skip}}` | issue-tracker.md 分诊表 | 扫描后端现有标签 + 问答 | 角色名直译为后端标签名 | 标签在后端存在或装配时创建 |
+| 本地票格式可选段开关 | issue-tracker.md 可选段(段内不留槽) | 由 tracker 路由推导:含本地票 → 装,否则整段删 | 装 | 与 tracker 路由一致 |
+
+## 印章槽
+
+| 槽位 | 出现于 | 填法 | 校验 |
+| --- | --- | --- | --- |
+| `{{template-commit}}` | 四份装配件印章行 | 装配时取模板仓短 SHA;工作区 dirty 时追加 `+dirty` | `^[0-9a-f]{7,40}(\+dirty)?$` |
+
+## 命令绑定表结构
+
+固定两列(阶段 / 机制 → 绑定命令)、固定九行:七阶段(路由 / 探路 / 拷问 / 成谱 / 成票 / 落码 / 验收)+ 两机制(检验追问 / 决策点辩论)。真实命令名只住该表;全套正文一律用阶段名与机制名。示例与默认值一律用中性占位,不得出现外部产品名。
