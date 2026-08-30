@@ -3,6 +3,7 @@
 本文档是操作手册,不是装配模板:`{{skill-name}}` 等记号代指被毕业技能的实际值,执行时通替;本文件只存于脚手架仓,不随骨架装配,也不带印章槽。
 
 适用对象:由本仓 skill 骨架装配、已在出生地打磨成熟的技能。
+落点规则(已裁):骨架落点跟随装配运行目录——在目标项目运行 = `<项目根>/.agents/skills/{{skill-name}}`(项目技能,宿主原生读取);在脚手架仓运行 = `incubator/{{skill-name}}`(孵化技能,本清单的主路径)。
 毕业动作:把技能从出生地迁入成品技能仓(本地 `D:\code_space\Bandersnatch0x-skills`,远端 `Bandersnatch0x/agent-skills`),完成清单登记与双目录链接,并在出生地留痕。
 
 ## 0. 毕业判据(全部满足才动手)
@@ -20,7 +21,7 @@
 ## 2. 迁移文件
 
 ```bash
-SRC=<出生地技能目录>    # 例:<项目根>/skills/{{skill-name}}
+SRC=<出生地技能目录>    # 孵化技能:<脚手架仓>/incubator/{{skill-name}};项目技能:<项目根>/.agents/skills/{{skill-name}}
 DST="D:/code_space/Bandersnatch0x-skills/skills/{{bucket}}/{{skill-name}}"
 mkdir -p "$DST" && cp -r "$SRC"/. "$DST"/
 ```
@@ -39,6 +40,7 @@ mkdir -p "$DST" && cp -r "$SRC"/. "$DST"/
 - `marketplace.json` 无需改动:其插件条目 `source: "./"` 指回本仓,技能集合由 plugin.json 承载
 - 成品仓当前无 `.qoder-plugin/` 镜像;若日后补齐,须同步在镜像清单的 `skills` 数组登记同一路径
 - 校验清单语法:`python -m json.tool .claude-plugin/plugin.json`
+- 镜像同义校验(已裁,防漂移):凡存在 `.qoder-plugin/plugin.json` 的仓,核对 name / description / version / skills 与本体逐字段同义,两份各自过 json.tool
 
 ## 4. 双目录链接更新
 
