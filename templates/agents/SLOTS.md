@@ -17,8 +17,8 @@
 | --- | --- |
 | `templates/agents/AGENTS.md` | 仓根 `AGENTS.md` |
 | `templates/agents/CLAUDE.md` | 仓根 `CLAUDE.md`(全文一行 @ 引用;可选 local 对见其装配指引) |
-| `templates/agents/dev-workflow.md` | `docs/agents/dev-workflow.md` |
-| `templates/agents/issue-tracker.md` | `docs/agents/issue-tracker.md` |
+| `templates/agents/dev-workflow.md` | `{{agents-doc-dir}}/dev-workflow.md`(默认 `docs/agents/`) |
+| `templates/agents/issue-tracker.md` | `{{agents-doc-dir}}/issue-tracker.md`(默认 `docs/agents/`) |
 | `templates/agents/SLOTS.md` | 不装配(登记表) |
 
 ## 装配参数(非槽位,先于填槽问定)
@@ -26,7 +26,7 @@
 | 参数 | 默认 | 作用 |
 | --- | --- | --- |
 | 语言 | 中文 | 全套装配件正文语言;机器面(frontmatter、字段名)保持英文;同步 AGENTS.md「工作语言」条 |
-| 多代理执行 | 关 | 开 = 保留 issue-tracker.md「多代理执行纪律」可选段;关 = 整段删除 |
+| 多代理执行 | 关 | 开 = 保留 dev-workflow.md「多代理执行纪律」可选段与 issue-tracker.md 票据纪律中的指针行;关 = 两处连同标记整段删除 |
 
 ## 槽位登记
 
@@ -40,7 +40,8 @@
 | 票落点:`{{ticket-landing}}` | issue-tracker.md 文首 | 问答 | 持久区下 `tickets/` | 与 tracker 路由一致 |
 | 验收登记面:`{{review-registry}}` | dev-workflow.md 进入规则 | 问答 | 票的 Log | 非空 |
 | research 落点值:`{{research-landing}}` | dev-workflow.md 通用纪律 | 问答 | `research/<主题>` 分支(不并入 main) | 非空 |
-| 产物目录名:`{{temp-dir}}`、`{{persist-dir}}` | AGENTS.md 工作规则、dev-workflow.md 全量测试纪律 | 扫描既有布局,无则问答 | `.agent/tmp/`(入 .gitignore)、`.agent/keep/` | 两值不同;根级合计不超过既有杂项 + 1 |
+| 装配文档落点:`{{agents-doc-dir}}` | AGENTS.md 开工前指针与验收段、本表文件清单 | 扫描既有布局(如已有约定的代理文档目录)+ 问答 | `docs/agents` | 目录存在或装配时创建 |
+| 产物目录名:`{{temp-dir}}`、`{{persist-dir}}` | AGENTS.md 工作规则、dev-workflow.md 全量测试纪律 | 反向提炼优先:扫描到既有产物目录约定则采既有;无则问答 | `.agent/tmp/`(入 .gitignore)、`.agent/keep/`(仅兜底无约定的新仓) | 两值不同;根级合计不超过既有杂项 + 1 |
 | 命令绑定表:`{{cmd-routing}}` `{{cmd-wayfinding}}` `{{cmd-grilling}}` `{{cmd-spec}}` `{{cmd-tickets}}` `{{cmd-implement}}` `{{cmd-review}}` `{{cmd-nudge}}` `{{cmd-debate}}` | dev-workflow.md 依赖段 | 问答(列用户环境实际命令) | 手动 | 命令在用户环境存在,或值为「手动」 |
 | triage 标签映射列:`{{triage-label-pending}}` `{{triage-label-info}}` `{{triage-label-agent}}` `{{triage-label-human}}` `{{triage-label-skip}}` | issue-tracker.md 分诊表 | 扫描后端现有标签 + 问答 | 角色名直译为后端标签名 | 标签在后端存在或装配时创建 |
 | 本地票格式可选段开关 | issue-tracker.md 可选段(段内不留槽) | 由 tracker 路由推导:含本地票 → 装,否则整段删 | 装 | 与 tracker 路由一致 |
