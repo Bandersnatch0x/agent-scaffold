@@ -1,6 +1,6 @@
 # agent-scaffold
 
-个人 agent 资产脚手架的领域语言:dev-workflow 模板与 /init 装配工具。
+个人 agent 资产脚手架的领域语言:dev-workflow 模板与 /setup 装配工具。
 
 ## Language
 
@@ -17,7 +17,7 @@ _Avoid_: 样板、boilerplate
 _Avoid_: 占位符、变量
 
 **装配**:
-在目标项目内运行 /init,把 agent 资产实例化进该项目的动作。
+在目标项目内运行 /setup,把 agent 资产实例化进该项目的动作。
 _Avoid_: 安装、生成、脚手架化
 
 **骨架**:

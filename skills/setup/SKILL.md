@@ -1,19 +1,19 @@
 ---
-name: init
-description: Assemble agent assets from the local scaffold templates into the current repository — /init agents installs the four working-rules documents with repository-specific slot values, while /init skill <name> and /init plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions or starting a new skill or plugin from the templates.
+name: setup
+description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the four working-rules documents with repository-specific slot values, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions or starting a new skill or plugin from the templates.
 disable-model-invocation: true
 argument-hint: "agents | skill <name> | plugin <name>"
 ---
 
-# /init:agent 资产装配
+# /setup:agent 资产装配
 
 把模板仓的 agent 资产装配进当前运行仓库。单入口子命令族,子命令即范围——只装所点名的一类资产:
 
 | 子命令 | 装什么 |
 | --- | --- |
-| `/init agents` | 四件套:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md` 与 `issue-tracker.md` |
-| `/init skill <name>` | skill 骨架(单技能目录) |
-| `/init plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
+| `/setup agents` | 四件套:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md` 与 `issue-tracker.md` |
+| `/setup skill <name>` | skill 骨架(单技能目录) |
+| `/setup plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
 
 缺子命令或子命令不认识 → 报上表用法即停,不猜。`skill` / `plugin` 缺 `<name>` → 追问一次。
 
@@ -39,7 +39,7 @@ argument-hint: "agents | skill <name> | plugin <name>"
 - **未批准不落盘**,绝不覆盖任何未批准内容;某件未批不阻塞其余件照装。
 - 合并草案**强制附**「存量条目吸收 / 未吸收清单」:存量文件的每条内容,要么标注吸收到草案何处,要么明示未吸收并附一句理由。
 
-## /init agents
+## /setup agents
 
 ### 1. 读登记表
 
@@ -111,7 +111,7 @@ argument-hint: "agents | skill <name> | plugin <name>"
 - 残留扫描:产物内无残留 `{{` 槽位、无残留「装配指引」注释;
 - 报告装配结果清单:每件标注 已装配 / 已最新 / 待确认未批 / 差异即止,或快速失败原因。
 
-## /init skill <name>
+## /setup skill <name>
 
 1. **名称校验**:`<name>` 须过 `templates/SLOTS.md`「命名校验规则」(小写字母数字加单连字符,正则 `^[a-z0-9]+(-[a-z0-9]+)*$`,长度另验);不过 → 快速失败。技能目录名与 name 一致。
 2. **定落点**(跟随运行目录):运行目录在模板源仓内 → `incubator/<name>`;在目标项目内 → `<项目根>/.agents/skills/<name>`。
@@ -120,7 +120,7 @@ argument-hint: "agents | skill <name> | plugin <name>"
 5. **装配**:照所选模板内嵌「装配指引」操作,按 `templates/SLOTS.md` 槽位登记填槽,删指引注释,盖印章(印章值取自开场)。
 6. **报告**:落点、变体、印章值;骨架成熟后的迁出见「边界」的毕业指路。
 
-## /init plugin <name>
+## /setup plugin <name>
 
 1. **名称校验**:同 skill(插件名遵同一正则,见 `templates/SLOTS.md`)。
 2. **定落点**(跟随运行目录):运行目录在模板源仓内 → 整套骨架自包含落 `incubator/<name>`;在目标仓内 → 该仓即插件仓,按 `templates/plugin/README.md` 的目标形态落于仓根。
