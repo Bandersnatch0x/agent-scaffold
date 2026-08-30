@@ -1,6 +1,6 @@
 # Issue tracker — agent-scaffold
 
-本仓 issue 与 spec 全部放 GitHub Issues,操作一律走 `gh` CLI。(日常票据惯例是否引入本地票仓,由地图上的对应决策票裁定;裁定后更新本文档。)
+本仓 issue 与 spec 全部放 GitHub Issues,操作一律走 `gh` CLI;日常票同走 GitHub Issues,无 `wayfinder:*` 标签即日常票,标签复用仓内默认集(裁决:#12)。research / prototype 产物捕获在 `research/*`、`prototype/*` 分支,不并入 main。
 
 ## 基本操作
 
