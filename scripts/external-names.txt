@@ -1,0 +1,57 @@
+# 外部名词根表 — scripts/validate.mjs 判定 5 的扫描数据(工具数据,非产品内容)。
+# 每行一个词根,# 后为注释;大小写不敏感、整词边界匹配(frontmatter 不会误中 matt)。
+# 词根首尾须为小写字母或数字(否则边界匹配失效,校验器会拒载)。
+# 维护:发现新外部名加一行即可;产品运行必需的环境事实(入口文件名、清单目录名、
+# 技能目录路径、镜像字段名)在 validate.mjs 的 ALLOW_RES 允许清单登记,不在本表打洞。
+
+# --- AI CLI / 编码代理产品 ---
+claude
+codex
+copilot
+cursor
+gemini
+aider
+windsurf
+devin
+cline
+qoder
+kiro
+tabnine
+trae
+zed
+replit
+
+# --- 厂商 / 平台 ---
+anthropic
+anthropics
+openai
+google
+microsoft
+github
+gitlab
+amazon
+deepseek
+mistral
+bytedance
+alibaba
+tencent
+baidu
+
+# --- 前端框架 ---
+react
+vue
+angular
+svelte
+nextjs
+nuxt
+tailwind
+shadcn
+vite
+
+# --- 知名第三方 skill / 来源作者 ---
+superpowers
+obra
+humanlayer
+matt
+pocock
+ousterhout
