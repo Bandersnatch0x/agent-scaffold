@@ -1,0 +1,12 @@
+{
+  "name": "{{marketplace-name}}",
+  "owner": {
+    "name": "{{owner-name}}"
+  },
+  "plugins": [
+    {
+      "name": "{{plugin-name}}",
+      "source": "./"
+    }
+  ]
+}
