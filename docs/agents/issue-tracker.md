@@ -1,24 +1,68 @@
-# Issue tracker — agent-scaffold
+<!-- scaffold-stamp: agent-scaffold/templates/agents/issue-tracker.md@6677bcc -->
 
-本仓 issue 与 spec 全部放 GitHub Issues,操作一律走 `gh` CLI;日常票同走 GitHub Issues,无 `wayfinder:*` 标签即日常票,标签复用仓内默认集(裁决:#12)。research / prototype 产物捕获在 `research/*`、`prototype/*` 分支,不并入 main。
+# 票据惯例 — agent-scaffold
 
-## 基本操作
+本仓票据路由为远端议题一元制，仓库标识为 `Bandersnatch0x/agent-scaffold`。票、解票地图与规格全部存于本仓议题；不另建本地票或规格副本。
+后端操作统一使用 `gh` CLI，在仓根执行以沿用本仓远端；命令明细只住本文档，其他装配件只指到这里。
 
-- 建票:`gh issue create --title "..." --body "..."`(多行 body 用 heredoc)
-- 读票:`gh issue view <n> --comments`
-- 列票:`gh issue list --state open --json number,title,labels`
-- 评论:`gh issue comment <n> --body "..."`
-- 标签:`gh issue edit <n> --add-label / --remove-label`
-- 关票:`gh issue close <n> --comment "..."`
+## 话术 → 动作映射
 
-## Wayfinding operations
+| 当话术说 | 做 |
+| --- | --- |
+| 「发布到 tracker」「开个票」 | 在本仓议题建票 |
+| 「取相关票」「看看某票」 | 读票全文及评论 Log |
+| 「记到票上」「留个记录」 | 追加带日期的 Log 评论 |
+| 「关票」「这票完了」 | 先登记决议，再关闭 |
+| 「有哪些开着的票」 | 按条件列票 |
 
-供 /wayfinder 使用。地图 = 一张带 `wayfinder:map` 标签的 issue;票 = 地图的 sub-issue。
+## 动作与后端明细
 
-- **地图**:`wayfinder:map` 标签,body 承载 Destination / Notes / Decisions so far / Not yet specified / Out of scope。
-- **子票**:通过 sub-issues 端点挂到地图(`gh api --method POST repos/<o>/<r>/issues/<map>/sub_issues -F sub_issue_id=<child-db-id>`),body 顶部写 `Part of #<map>`;类型标签 `wayfinder:<type>`(research / prototype / grilling / task)。
-- **阻塞**:GitHub 原生 issue dependencies——`gh api --method POST repos/<o>/<r>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`(db id 取 `gh api repos/<o>/<r>/issues/<n> --jq .id`,不是 #号)。全部 blocker 关闭即解锁。
-- **frontier**:open + 无 open blocker + 无 assignee 的子票;图内顺序靠前者优先。
-- **claim**:`gh issue edit <n> --add-assignee @me`,动工前第一笔写操作。
-- **resolve**:答案评论进票 → 关票 → 地图 Decisions so far 追加一行(票名链接 + 一句要旨)。
-- **research 票**:发现捕获在一次性 `research/<slug>` 分支(文件放 `docs/research/<slug>.md`),票内评论给分支指针。
+多行正文先保存为 `.scratch/` 下的 UTF-8 文件，再用 `--body-file` 传入。`<n>` 是议题编号；数据库 id 的用途见地图操作。
+
+- 建票：`gh issue create --title "<标题>" --body-file .scratch/issue.md`。
+- 读票：`gh issue view <n> --comments`。
+- 评论：`gh issue comment <n> --body-file .scratch/comment.md`；正文以日期起头。
+- 关票：确认决议已写入 Log 后，`gh issue close <n> --reason completed`。
+- 列票：`gh issue list --state open --json number,title,labels,assignees`。
+- 标签：`gh issue edit <n> --add-label "<标签>"` 或 `--remove-label "<标签>"`。
+
+## 票据纪律
+
+- 历史 Log 只追加、不改写；关闭前先登记答案或决议。
+- 「须人工」票先向用户提出决策问题，用户拍板后才实施。
+- 无 `wayfinder:*` 标签即日常票；沿用仓内已有标签，不因装配新建一套标签。
+- 超出单会话体量的任务才开新地图；日常票不回写已完成的设计地图。
+
+## 来票分诊
+
+| 分诊角色 | 含义 | 本仓表示 |
+| --- | --- | --- |
+| 待评估 | 新来件，尚未分诊 | 尚无下列分诊标签；不新增标签 |
+| 待补信息 | 复现或需求信息不足，等回帖 | `question` |
+| 代理可接 | 界定清楚，代理可直接领做 | `ready-for-agent` |
+| 须人工 | 需用户拍板或人工操作 | `help wanted` |
+| 不修 | 决议不处理，理由入 Log | `wontfix` |
+
+## 地图式解票操作
+
+本节仅在探路启用地图式解票时生效；存储后端仍是本仓议题。
+
+- 地图是一张带 `wayfinder:map` 标签的总览票；body 保留 `Destination / Notes / Decisions so far / Not yet specified / Out of scope` 五段。
+- 子票以原生归属边挂到地图，body 顶部写 `Part of #<map>`；类型标签为 `wayfinder:research / wayfinder:prototype / wayfinder:grilling / wayfinder:task`。
+- 前沿为 open、无 open blocker、无 assignee 的子票；按地图中的顺序取首。
+- 认领是对票的首次写入：`gh issue edit <n> --add-assignee @me`。
+- 解决子票：答案追加到 Log → 关票 → 地图 `Decisions so far` 追加票链接与一句要旨。
+
+后端操作：
+
+- 查数据库 id：`gh api repos/Bandersnatch0x/agent-scaffold/issues/<n> --jq .id`；id 不等于议题编号。
+- 建归属边：`gh api --method POST repos/Bandersnatch0x/agent-scaffold/issues/<map>/sub_issues -F sub_issue_id=<child-db-id>`。
+- 声明阻塞：`gh api --method POST repos/Bandersnatch0x/agent-scaffold/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`；全部 blocker 关闭才解锁。
+- 读取阻塞：`gh api repos/Bandersnatch0x/agent-scaffold/issues/<n>/dependencies/blocked_by`。
+- 地图回写：先读取当前 body，保留既有内容，在已决段追加本次结果，再用 `gh issue edit <map> --body-file .scratch/map.md` 提交完整 body。
+
+## 研究、原型与规格落点
+
+- 研究文件放在 `research/<主题>` 分支的 `docs/research/<主题>.md`；研究票的 Log 留分支与提交指针。
+- 原型产物放在 `prototype/<主题>` 分支。研究和原型分支不并入 main；确需晋升须另行取得明确裁决。
+- 规格、决策与任务状态全部落议题；文件只承载研究或原型证据，不复制票据正文作为第二份权威。
