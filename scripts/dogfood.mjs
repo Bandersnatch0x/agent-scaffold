@@ -156,7 +156,14 @@ check('根指令自足(不用 @ 引用)', !/@AGENTS\.md/.test(agentsTxt) && !/\]
 check('技能入口锚点就位', /## Agent skills/.test(agentsTxt));
 
 // 判据七:装配过的仓能产出工作流视图
-const view = spawnSync(process.execPath, [join(REPO, 'incubator/workflow-view/gen.mjs'), '--src', join(docDir, 'dev-workflow.md'), join(A, 'view.html'), '--check'], { encoding: 'utf8' });
+// 生成器位置自动发现:孵化区里任何 <技能>/scripts/gen.mjs 都认——搬家不再打断验收(CI 首跑第二次抓到的正是硬编码旧路径)
+const viewGen = readdirSync(join(REPO, 'incubator'))
+  .map((d) => join(REPO, 'incubator', d, 'scripts', 'gen.mjs'))
+  .find((p) => existsSync(p));
+check('孵化区里找得到工作流视图生成器', Boolean(viewGen), viewGen ?? '未找到 incubator/*/scripts/gen.mjs');
+const view = viewGen
+  ? spawnSync(process.execPath, [viewGen, '--src', join(docDir, 'dev-workflow.md'), join(A, 'view.html'), '--check'], { encoding: 'utf8' })
+  : { status: 1, stdout: '', stderr: '' };
 check('装配过的仓能产出工作流视图(只校验)', view.status === 0, `exit=${view.status}`);
 
 // 判据:校验器装配(裁剪为结构类)并跑通
