@@ -1,13 +1,13 @@
 // 抛掷原型:动态状态视图(票况普查)样图生成器 —— 票 #29
 // 三段式:参数契约 → 坐标公式 → 复现清单。取数与产图分离:本件只吃 census.json,不吃网络。
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { argv } from 'node:process';
 import { TOKEN, GRID, cssVars, BASE_CSS, commonProbes } from './tokens.mjs';
 
 // ── §1 参数契约 ────────────────────────────────────────────────────────────
 const POS = argv.slice(2).filter((a) => !a.startsWith('--'));
-const SRC = POS[0] ?? `${import.meta.dirname}/census.json`;
-const OUT = POS[1] ?? `${import.meta.dirname}/sample-dynamic-view.html`;
+const SRC = POS[0] ?? 'census.json';   // 取数段的产物;缺失即按拒绝路径退 2(先跑取数段)
+const OUT = POS[1] ?? 'sample-dynamic-view.html';
 
 const P = {
   // 列集是**仓情参数**:闭集给出形状(状态普查、列 ≤ 5、列头 WIP 芯片),参数给出本仓的列与上限。
@@ -156,6 +156,10 @@ function checklist(html, L, accents) {
 // ── main ──────────────────────────────────────────────────────────────────
 // 失败一律退 2 并只给一句话(与静态刀同约):裸栈对使用者不是下一步。
 try {
+  if (!existsSync(SRC)) {
+    // 拒绝路径:给下一步(先跑取数段),不产空板,不打裸栈
+    throw new Error(`票况快照缺失:${SRC}。先跑取数段(fetch-census 那一步)拿到快照,再产图;空板不是票况`);
+  }
   const facts = JSON.parse(readFileSync(SRC, 'utf8'));
   const L = census(facts);
   const { html, accents } = render(L, facts);

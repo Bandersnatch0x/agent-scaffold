@@ -12,7 +12,7 @@ const flag = (name, dflt) => {
 };
 const REPO = flag('--repo', 'Bandersnatch0x/agent-scaffold');
 const MAP = Number(flag('--map', '19'));
-const OUT = flag('--out', `${import.meta.dirname}/census.json`);
+const OUT = flag('--out', 'census.json');
 
 function gh(args) {
   for (let i = 0; i < 5; i++) {

@@ -14,7 +14,7 @@ const POS = argv.slice(2).filter((a, i, arr) => !a.startsWith('--') && arr[i - 1
 // 位置参数语义(与原型一致):给了 --src 时,第一个位置参数是输出;
 // 未给 --src 时,第一个位置参数是来源、第二个是输出。
 const SRC = (srcFlag >= 0 ? argv[srcFlag + 1] : POS[0]) ?? 'docs/agents/dev-workflow.md';
-const OUT = (srcFlag >= 0 ? POS[0] : POS[1]) ?? `${import.meta.dirname}/sample-static-view.html`;
+const OUT = (srcFlag >= 0 ? POS[0] : POS[1]) ?? 'sample-static-view.html';   // 默认落当前目录:技能是工具,产物跟用户走
 const SETUP_HINT = '先跑装配命令(如 /setup agents)生成工作流文档,或用 --src <路径> 指定其他已装配文档';
 const P = {
   viewBox: [1360, 560],
