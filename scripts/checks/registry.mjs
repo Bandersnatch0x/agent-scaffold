@@ -32,12 +32,17 @@ export const config = {
       section: '槽位登记|印章槽',
       exempt: ['templates/validator/checks/registry.test.mjs'],
     },
+    {
+      file: 'templates/hooks/SLOTS.md',
+      scope: ['templates/hooks/'],
+      section: '槽位登记',
+      reuse: [{ file: 'templates/agents/SLOTS.md', section: '槽位登记|印章槽' }],
+    },
   ],
 };
 
 function parseRegistry(ctx, reg) {
-  const sectionRe = new RegExp(reg.section);
-  const slots = new Map();
+  const sectionRe = new RegExp(reg.section);  const slots = new Map();
   let inSection = false;
   ctx.lines(reg.file).forEach((line, i) => {
     const h = line.match(/^#{2,}\s*(.+?)\s*$/);
@@ -64,8 +69,16 @@ export const checks = [
       if (registries.length === 0) throw new Error('登记表声明为空,登记判定失去意义');
       const out = [];
       for (const reg of registries) {
-        const declared = parseRegistry(ctx, reg);
-        if (declared.size === 0) throw new Error(`登记表未解析出任何槽位(表结构漂移?):${reg.file}`);
+        const own = parseRegistry(ctx, reg);
+        if (own.size === 0) throw new Error(`登记表未解析出任何槽位(表结构漂移?):${reg.file}`);
+        // 复用槽:来源表的声明只**放行**「用了未登记」,不参与「登记了未用」——
+        // 否则本表会被迫使用他表全部槽位,复用就变成了全量搬入。
+        const declared = new Set(own.keys());
+        for (const donor of reg.reuse ?? []) {
+          const donorSlots = parseRegistry(ctx, donor);
+          if (donorSlots.size === 0) throw new Error(`复用槽来源表未解析出任何槽位(表结构漂移?):${donor.file}`);
+          for (const slot of donorSlots.keys()) declared.add(slot);
+        }
         const used = new Map();
         const exempt = reg.exempt ?? [];
         for (const f of ctx.all) {
@@ -92,7 +105,7 @@ export const checks = [
             out.push({ file, loc: line, msg: `使用了未在 ${reg.file} 登记的槽位 {{${slot}}}` });
           }
         }
-        for (const [slot, line] of declared) {
+        for (const [slot, line] of own) {
           if (used.has(slot)) continue;
           out.push({ file: reg.file, loc: `{{${slot}}}`, msg: `登记于第 ${line} 行,但使用面无任何出现` });
         }

@@ -26,6 +26,7 @@
   | `budget` | 单文件体积封顶(清单驱动) | 清单所列 |
   | `ownership` | 强制归类:文件必须落在某个已声明集合内 | 按扩展名 |
 - `registry` 判的是**声明与使用是否同名**,它的「范围内无归属盲区」不在本件、归 `ownership`(强制归类):本件管「这张表与它的使用面是否自洽」,归属件管「文件是否落进某个集合」。两件合看才覆盖登记表全貌。
+- **复用槽用 `reuse` 声明,不重复登记**:已出件模板共用的槽(门禁命令、再生命令等)由拥有它的表登记,其他族只声明来源表。两向都因此可言:没声明 `reuse` 就报「使用了未登记」,声明了就不会;来源表的声明只**放行**,不把「必须用上」压给本表(复用不是全量搬入)。
 - **参数是仓情**,每件三格:**发现面**(discover)/ **阈值**(floor、清单上限)/ **豁免面**(exempt)。
   新仓装配只填参数,不写逻辑。
 - **类目扩税须给理由**:只有当出现一种**真正新的判定形状**时才加 kind;
@@ -130,7 +131,7 @@ export const checks = [{
 | `{{doc-format-mandatory-sections}}` | `checks/doc-format.mjs` | 跨态强制节标题数组 | `['被否选项']` | 非空 |
 | `{{doc-format-forbidden-sections}}` | `checks/doc-format.mjs` | 态 → 该态禁用节标题数组(态间迁移须改写完成) | 已实现:方案/计划/迁移计划/验收判据 | 可为空对象 |
 | `{{doc-format-status-key}}` | `checks/doc-format.mjs` | 状态行的键名 | `Status` | 非空 |
-| `{{registries}}` | `checks/registry.mjs` | `[{file, scope:[…], section:'节标题正则源串', exempt:[…]}]` | `[]` | 非空且各表范围非空,否则退 2;范围匹配不到任何使用面也退 2 |
+| `{{registries}}` | `checks/registry.mjs` | `[{file, scope:[…], section:'节标题正则源串', exempt:[…], reuse:[{file,section}]]}` | `[]` | 非空且各表范围非空,否则退 2;范围匹配不到任何使用面也退 2;`reuse` 来源表解析为空也退 2 |
 | `{{template-commit}}` | 各模板印章行(md 用 `<!-- … -->`,JS 用 `// …`) | 装配时取模板仓短 SHA;dirty 时追加 `+dirty` | — | `^[0-9a-f]{7,40}(\+dirty)?$` |
 
 **复用槽**(不新登记,取值口径见 #9 表):`{{gate-commands}}`。

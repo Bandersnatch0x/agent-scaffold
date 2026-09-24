@@ -1,0 +1,24 @@
+#!/bin/sh
+# scaffold-stamp: agent-scaffold/templates/hooks/host/.claude/guard-command@{{template-commit}}
+#
+# 装配指引(填毕删除本段,印章行保留):
+#   1. 本件装配为 <目标仓>/.claude/guard-command,并 chmod +x;
+#      文件名**不带扩展名**是本件的形态要求(Windows 宿主会对 .sh 自动前置解释器)。
+#   2. {{guard-patterns}} 换成逐条确认后的命令形态清单(shell case 的 `|` 分支串)。
+#   3. 命中即拦:退出 2 + stderr 文案;本件只拦不改写,不代用户执行任何命令。
+#   4. 喂 JSON 冒烟(装配即验):
+#        echo '{"tool_input":{"command":"git push --force"}}' | .claude/guard-command
+#      期望:退出 2,stderr 打印拦截文案。
+
+cmd=$(sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+
+case "$cmd" in
+  {{guard-patterns}})
+    echo "守卫:该命令会改写远端历史或丢弃工作区改动。" >&2
+    echo "若确需执行,请用户手动运行。" >&2
+    exit 2 ;;
+  *)
+    ;;
+esac
+
+exit 0

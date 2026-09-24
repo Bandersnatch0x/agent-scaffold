@@ -1,0 +1,7 @@
+# 项目面钩子壳脚本锁定 LF。
+# 理由(票 #24 裁决 A6):Windows 默认 core.autocrlf=true 会把检出的壳脚本转成 CRLF,
+# 于是 `#!/bin/sh` 与 `exit 2` 都被行尾的 \r 打坏——装配产物因此不可执行。
+# 本仓虽把模板件放在 templates/ 下(而非装配落点 .githooks/),但装配是按worktree逐字复制的,
+# 故模板源同样必须锁 LF;宿主平面脚本同理(它随复制落到本地面,同遭此劫)。
+templates/hooks/git/* text eol=lf
+templates/hooks/host/.claude/guard-command text eol=lf

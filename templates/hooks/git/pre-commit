@@ -1,0 +1,27 @@
+#!/bin/sh
+# scaffold-stamp: agent-scaffold/templates/hooks/git/pre-commit@{{template-commit}}
+#
+# 装配指引(填毕删除本段,印章行保留):
+#   1. 本件装配为 <目标仓>/.githooks/pre-commit,并 chmod +x。
+#   2. 装配参数「钩子」为关时,本件不装配。
+#   3. {{autofix-commands}} 为空时,把「快修式」整段删除。
+#   4. 作业只允许取自交付门禁命令({{gate-commands}});穷尽覆盖归交付门禁,
+#      本件只跑秒级子集,绝不反射式跑全量。
+#   5. {{quick-checks}} 的填入值须是**shell 安全的命令文本**——本件原样承载它(只引一次),
+#      引号与转义由装配者自己给;命令含单引号时用双引号或 '\'' 转义。
+#   6. 用户需自行执行:git config core.hooksPath .githooks(装配件不写 git 配置)。
+
+# 作业承载在变量里:直接写进 if/echo 会被命令自带的引号打坏(实测撞过),
+# 故只在此处出现一次,后续一律用 "$QUICK_CHECKS";引号由装配时的填入值负责。
+QUICK_CHECKS={{quick-checks}}
+
+# —— 快修式:能机械修的,修完重新入暂存,不拦提交 ——
+{{autofix-commands}}
+
+# —— 拦截式:不能机械修的,拦下并给出下一步 ——
+if ! sh -c "$QUICK_CHECKS"; then
+  echo "pre-commit: 快检未过。" >&2
+  echo "修复后重跑:$QUICK_CHECKS" >&2
+  echo "穷尽覆盖归交付门禁,本件只跑秒级子集。" >&2
+  exit 1
+fi

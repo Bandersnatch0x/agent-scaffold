@@ -137,3 +137,51 @@ test('registry:豁免面内的示例槽位不计入使用面', () => {
   });
   assert.deepEqual(after, []);
 });
+
+test('registry:复用槽——他表已登记者不算「使用了未登记」', () => {
+  const root = fixture({
+    [A]: table(['slot-a']),
+    [B]: table(['slot-b']),
+    'templates/agents/x.md': '使用 {{slot-a}}\n',
+    // B 表的模板用了他表登记的 slot-a(复用槽):不配 reuse 即误报,B 表自己也不再重登
+    'templates/hooks/y.sh': `#!/bin/sh\n# 使用 {{slot-b}} 与 {{slot-a}}\n`,
+  });
+  const without = run(root, { registries: [{ file: B, scope: ['templates/hooks/'], section: '槽位登记' }] });
+  assert.equal(without.length, 1);
+  assert.match(without[0].msg, /slot-a/);
+  const withReuse = run(root, {
+    registries: [
+      { file: B, scope: ['templates/hooks/'], section: '槽位登记', reuse: [{ file: A, section: '槽位登记' }] },
+    ],
+  });
+  assert.deepEqual(withReuse, []);
+});
+
+test('registry:复用槽只放行使用,不要求本表把他表槽位全部用上', () => {
+  const root = fixture({
+    // 来源表有两个槽,本表只用了其中一个——复用不是全量搬入,不得报「登记了未用」
+    [A]: table(['slot-a', 'slot-unused-elsewhere']),
+    [B]: table(['slot-b']),
+    'templates/hooks/y.sh': '使用 {{slot-b}} 与 {{slot-a}}\n',
+  });
+  const found = run(root, {
+    registries: [
+      { file: B, scope: ['templates/hooks/'], section: '槽位登记', reuse: [{ file: A, section: '槽位登记' }] },
+    ],
+  });
+  assert.deepEqual(found, []);
+});
+
+test('registry:复用槽来源表解析为空即故障(配置漂移不得静默)', () => {
+  const root = fixture({
+    [A]: '# 槽位表\n', // 无登记节
+    [B]: table(['slot-b']),
+    'templates/hooks/y.sh': '使用 {{slot-b}}\n',
+  });
+  assert.throws(
+    () => run(root, {
+      registries: [{ file: B, scope: ['templates/hooks/'], section: '槽位登记', reuse: [{ file: A, section: '槽位登记' }] }],
+    }),
+    /复用槽来源表未解析出任何槽位/,
+  );
+});
