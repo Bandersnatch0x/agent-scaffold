@@ -46,6 +46,9 @@
 
 ## 与门禁命令槽的关系(单源,两个投影)
 
+- **秒级子集怎么取**:校验器的调度壳提供快检模式(`--quick`),与全量共用同一组判定件、只跳过判定件自测调度;
+  本仓实测 全量 17.4s / 快检 0.3s——差额几乎全在自测调度上。目标仓用自己的数字重测,不搬结论。
+
 - `{{gate-commands}}`(AGENTS.md 门禁段)= **穷尽**集,全绿方可交付;钩子**绝不反射式跑全量**。
 - `{{regen-commands}}`(AGENTS.md 工作规则「生成物勿手改」条)= 快修式重生成作业的来源,同源不新造。
 - 本表 `{{quick-checks}}` = 交付门禁的**秒级子集**,只取本地能快跑的那几条。
@@ -83,7 +86,7 @@
 
 | 槽位 | 出现于 | 填法 | 默认值 | 校验 |
 | --- | --- | --- | --- | --- |
-| `{{quick-checks}}` | `git/pre-commit` | 从 `{{gate-commands}}` 中择秒级项提案,问答确认;**填入值须 shell 安全**(引号与转义由装配者给,模板原样承载) | 无(必答;启用 git 平面时) | 是 `{{gate-commands}}` 的子集;仓根可执行 |
+| `{{quick-checks}}` | `git/pre-commit` | 从 `{{gate-commands}}` 中择秒级项提案,问答确认(校验器可取其**快检模式** `--quick`);**填入值须 shell 安全**(引号与转义由装配者给,模板原样承载) | 无(必答;启用 git 平面时) | 是 `{{gate-commands}}` 的子集;仓根可执行;**实测秒级**才可入选 |
 | `{{autofix-commands}}` | `git/pre-commit` | 可机械修的格式化 / 重生成命令(重生成取自 `{{regen-commands}}`) | 无(可空) | 同上;空则连「快修式」整段删除 |
 | `{{guard-patterns}}` | 宿主 `guard-command` | shell `case` 的 `\|` 分支串,逐条确认 | 危险 git 命令一组:`*"push --force"*\|*"push -f"*\|*"reset --hard"*\|*"clean -fd"*\|*"branch -D"*\|*"checkout ."*\|*"restore ."*` | 命中即拦的形态;须喂 JSON 冒烟验证 |
 | `{{template-commit}}` | 各模板印章行 | 装配时取模板仓短 SHA;工作区 dirty 时追加 `+dirty` | — | `^[0-9a-f]{7,40}(\+dirty)?$` |
