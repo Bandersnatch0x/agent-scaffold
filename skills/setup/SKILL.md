@@ -1,8 +1,8 @@
 ---
 name: setup
-description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the four working-rules documents with repository-specific slot values, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions or starting a new skill or plugin from the templates.
+description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the four working-rules documents with repository-specific slot values, /setup validator installs the mechanical validator and its delivery gate, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions, adding a mechanical gate, or starting a new skill or plugin from the templates.
 disable-model-invocation: true
-argument-hint: "agents | skill <name> | plugin <name>"
+argument-hint: "agents | validator | skill <name> | plugin <name>"
 ---
 
 # /setup:agent 资产装配
@@ -14,6 +14,7 @@ argument-hint: "agents | skill <name> | plugin <name>"
 | `/setup agents` | 四件套:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md` 与 `issue-tracker.md` |
 | `/setup skill <name>` | skill 骨架(单技能目录) |
 | `/setup plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
+| `/setup validator` | 机械校验器:调度壳 + 判定件(按登记表裁剪规则逐件装配,兼作目标仓交付门禁) |
 
 缺子命令或子命令不认识 → 报上表用法即停,不猜。`skill` / `plugin` 缺 `<name>` → 追问一次。
 
@@ -129,6 +130,15 @@ argument-hint: "agents | skill <name> | plugin <name>"
 5. **骨架内技能目录**:复用 skill 骨架对应变体装配(变体开关同 skill 第 4 条);整套 plugin 骨架的**印章由其内 SKILL.md 承载**,清单文件不入印章。
 6. **报告**:落点、三份清单路径、技能变体、印章值。
 
+## /setup validator
+
+1. **读登记表**:读模板源 `templates/validator/SLOTS.md`——文件清单与装配落点、装配参数、判定类目与参数、槽位登记、裁剪规则、装配行为全在表内,照表办,本技能不复述。
+2. **默认关**:本子命令会新增脚本并进入交付门禁,故默认不装;须用户显式开。
+3. **逐件裁**:按登记表「裁剪规则」扫描目标仓实情,逐件提案装 / 不装;未装件**整件删除**(含自测)。装了而未填 config 的件会退 2——漏填比漏装更扎眼是刻意方向。
+4. **填槽**:本模板集的槽位住**行尾注释**,该行的有效代码是空值安全的默认值;装配时整行替换为填入值的等价代码,默认值方向一律取失败安全。填毕删「装配指引」注释,印章行保留并按开场印章值填。
+5. **装配即冒烟,两条都要过**:`node scripts/validate.mjs`(退出 0)与 `node --test scripts/checks/*.test.mjs`(全通过;须给**文件通配**,目录形式在 Node 24 / Windows 上报 `MODULE_NOT_FOUND`)。任一不过即装配失败,不留半装状态。
+6. **报告**:逐件标注 已装配 / 未装配(及裁剪理由),并给落点与印章值。
+
 ## 边界
 
 - 只写当前运行仓库的工作区;**不 push、不动 git 历史**(不 rebase、不 amend 既有提交);是否 commit 装配产物由用户定。
@@ -136,4 +146,4 @@ argument-hint: "agents | skill <name> | plugin <name>"
 - 不覆盖任何未批准内容;快速失败优于带伤继续。
 - **re-init 升级出界**:印章落后时,本技能到「报差异即止」为止;落后印章与新模板的合并升级另立流程,不在此做。
 - **毕业指路**:骨架技能成熟后迁入成品技能仓的流程见模板源 `templates/skill/GRADUATION.md`,本技能只指路、不代办。
-- 何时问人:非 `main` / dirty 的继续确认、必答槽缺答、合并草案与薄引用改写的批准、拒装后的处置选择。
+- 何时问人:非 `main` / dirty 的继续确认、必答槽缺答、合并草案与薄引用改写的批准、拒装后的处置选择、校验器装配的开关与逐件裁剪。

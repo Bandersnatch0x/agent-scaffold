@@ -1,0 +1,82 @@
+// 本仓自加(不在装配模板内):印章面判定的自测。
+// 双向对抗:未登记必须报出,登记且印章形状正确必须不报;印章值只校验形状,不写死某一个值。
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createContext } from '../validate.mjs';
+import { checks as stampChecks } from './stamp.mjs';
+
+function fixture(files) {
+  const root = mkdtempSync(join(tmpdir(), 'validator-stamp-'));
+  for (const [rel, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), content);
+  }
+  return root;
+}
+
+const CONFIG = {
+  scope: 'templates/',
+  required: ['templates/agents/AGENTS.md', 'templates/validator/'],
+  exempt: ['templates/SLOTS.md'],
+};
+
+function run(root, config = CONFIG) {
+  const check = stampChecks.find((c) => c.id === 'stamp');
+  assert.ok(check, '判定件不存在:stamp');
+  const ctx = createContext(root, new Set(), config);
+  return check.run(ctx, check.discover(ctx));
+}
+
+const md = (p, value) => `<!-- scaffold-stamp: agent-scaffold/${p}@${value} -->\n# 正文\n`;
+
+test('stamp:印章面外未登记的新模板必须报出(强制归类)', () => {
+  const found = run(fixture({ 'templates/hooks/x.mjs': '// x\n' }));
+  assert.equal(found.length, 1);
+  assert.match(found[0].msg, /未归入印章面或豁免面/);
+});
+
+test('stamp:槽位记号形态的印章合法', () => {
+  const root = fixture({ 'templates/agents/AGENTS.md': md('templates/agents/AGENTS.md', '{{template-commit}}') });
+  assert.deepEqual(run(root), []);
+});
+
+test('stamp:短 SHA 与 +dirty 形态也合法(不写死某一个值)', () => {
+  const ok = fixture({ 'templates/agents/AGENTS.md': md('templates/agents/AGENTS.md', '7fde65a') });
+  assert.deepEqual(run(ok), []);
+  const dirty = fixture({ 'templates/agents/AGENTS.md': md('templates/agents/AGENTS.md', '7fde65a+dirty') });
+  assert.deepEqual(run(dirty), []);
+});
+
+test('stamp:JS 件用 // 前缀同样受理', () => {
+  const root = fixture({
+    'templates/validator/validate.mjs': '// scaffold-stamp: agent-scaffold/templates/validator/validate.mjs@abc1234\n',
+  });
+  assert.deepEqual(run(root), []);
+});
+
+test('stamp:印章值形状不合法必须报出', () => {
+  const root = fixture({ 'templates/agents/AGENTS.md': md('templates/agents/AGENTS.md', 'HEAD') });
+  assert.match(run(root)[0].msg, /与自身路径不一致/);
+});
+
+test('stamp:印章路径与自身不符必须报出', () => {
+  const root = fixture({ 'templates/agents/AGENTS.md': md('templates/agents/OTHER.md', '{{template-commit}}') });
+  assert.match(run(root)[0].msg, /与自身路径不一致/);
+});
+
+test('stamp:缺少印章行必须报出', () => {
+  assert.match(run(fixture({ 'templates/agents/AGENTS.md': '# 正文\n' }))[0].msg, /缺少印章行/);
+});
+
+test('stamp:豁免面与模板面之外不判', () => {
+  const root = fixture({
+    'templates/SLOTS.md': '# 表\n',
+    'AGENTS.md': '# 仓根规则\n',
+    'docs/a.md': '# a\n',
+  });
+  assert.deepEqual(run(root), []);
+});

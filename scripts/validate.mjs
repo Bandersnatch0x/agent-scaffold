@@ -1,319 +1,230 @@
 #!/usr/bin/env node
+// scaffold-stamp: agent-scaffold/templates/validator/validate.mjs@f4dfb89
+// 本仓实例:由上述模板装配而来(槽位已按本仓填定);本仓自加的判定另有件,见 scripts/checks/stamp.mjs。
+//
+// 本仓裁剪(对照 templates/validator/SLOTS.md 的裁剪规则):
+//   装   structural / registry / lexical / budget / ownership(五类)+ 本仓自加的 optional-sections 与 stamp
+//   不装 doc-format ——本仓的谱与决策记录落议题票,不以文件形态存在,无判定语料
+//
+// 交付门禁:node scripts/validate.mjs —— 本仓唯一的机械门禁入口。
 /**
- * agent-scaffold 模板门禁校验器(票 #15)
+ * 机械校验器骨架 — 调度壳
  *
- * 用法:node scripts/validate.mjs
- * 退出码:0 = 全绿;1 = 存在失败;2 = 校验器自身故障(模板缺失、词根表损坏等)。
- * 失败输出:每条一行 `<file>:<line或槽名> <判定类> <说明>`,末尾汇总 `N checks, M failures`。
+ * 本件只有六件事:遍历发现面 → 载入判定件 → 判定件自检 → 调度 → 统一调度判定件自测 → 汇总退出。
+ * 判定逻辑一律不进本件,住 checks/ 下各件;每件导出 config 与 checks[]。
  *
- * 校验面三分(依据两张 SLOTS 表与 plugin README 的自述,勿凭空增删):
- * - 「使用面」= 会被装配/通替消费的模板正文:agents 四装配件 + skill 两变体 +
- *   GRADUATION 手册 + plugin 三份 JSON。两张登记表自身(templates/SLOTS.md、
- *   templates/agents/SLOTS.md)与 templates/plugin/README.md 是说明文档——其中出现的
- *   {{槽位}}、可选段标记、印章行均为语法示例,不算使用,故排除在使用面之外。
- * - 「归属」:templates/agents/** 的槽位对 #9 表(templates/agents/SLOTS.md)核对;
- *   templates/skill/** 与 templates/plugin/** 对 #10 表(templates/SLOTS.md)核对。
- *   GRADUATION.md 虽是操作手册(自述不带印章),但其 {{skill-name}} {{bucket}} 等
- *   通替记号已在 #10 表登记,故仍算槽位使用面。
- * - 「印章面」:#9 表自述"本表为登记表而非装配件,不带印章槽";#10 表自述
- *   "JSON 清单无注释语法……印章不入 JSON";GRADUATION.md 文首自述"不带印章槽";
- *   plugin README 自述"不随装配复制"。故印章必检面 = agents 四件 + skill 两变体,
- *   其余七件豁免。
+ * 退出码:0 = 全绿;1 = 存在违规;2 = 校验器自身故障(件数低于基线、语料低于下限、发现面断言不成立、
+ * 判定件自测未全过)。三态可区分是刻意的:自身故障与违规混成一态,会把「门禁坏了」读成「有违规」。
+ *
+ * 违规行:`<file>:<loc> <kind> <说明> — <hint>`
+ * 汇总行:`N checks, M failures, K faults`(faults 必报:只报 failures 会把自身故障读成全绿)
+ *
+ * 载体:仅 node 内建;无第三方依赖。核心流程为可直测纯函数(runChecks / runSelfTests)。
  */
 
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(SCRIPT_DIR, '..');
-const TPL_DIR = join(ROOT, 'templates');
+export const ROOT = process.env.VALIDATE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..');
+export const CHECKS_DIR = process.env.VALIDATE_CHECKS_DIR || join(ROOT, 'scripts', 'checks');
+export const CHECK_FLOOR = 9; // 本仓判定件数(计数的是 checks[] 条目,不是文件数);只增不减
+export const SKIP_DIRS = new Set(['.git', '.scratch', '.agents', 'node_modules']);
 
-// ---------- 面的登记(新增模板文件时,先在此归类,再改模板) ----------
+// 判定类目闭集五型。类目给逻辑形状,参数给仓情;扩类目须给理由(已有类目能表达的差异一律落参数)。
+export const KINDS = new Set(['structural', 'registry', 'lexical', 'budget', 'ownership']);
 
-const REG9 = 'templates/agents/SLOTS.md';   // 票 #9 登记表:agents 资产
-const REG10 = 'templates/SLOTS.md';         // 票 #10 登记表:skill / plugin 骨架
-
-// 非使用面:登记表自身 + 使用说明(其中的槽位/标记/印章都是语法示例)
-const NON_USAGE = new Set([REG9, REG10, 'templates/plugin/README.md']);
-
-// 印章必检面:四件 agents 装配件 + skill 两变体(印章行路径必须与自身一致)
-const STAMP_REQUIRED = new Set([
-  'templates/agents/AGENTS.md',
-  'templates/agents/CLAUDE.md',
-  'templates/agents/dev-workflow.md',
-  'templates/agents/issue-tracker.md',
-  'templates/skill/SKILL.md',
-  'templates/skill/SKILL.command.md',
-]);
-
-// 印章豁免面(豁免依据见文首注释;JSON 无注释语法,登记表/手册/README 自述无印章)
-const STAMP_EXEMPT = new Set([
-  REG9,
-  REG10,
-  'templates/plugin/README.md',
-  'templates/skill/GRADUATION.md',
-  'templates/plugin/.claude-plugin/plugin.json',
-  'templates/plugin/.claude-plugin/marketplace.json',
-  'templates/plugin/.qoder-plugin/plugin.json',
-]);
-
-// AGENTS.md 体量预算:Codex 对 AGENTS.md 的全文注入上限为 32KiB(超限截断);
-// 模板本体取半额 16KiB,给装配填槽与目标项目后续自增留富余。
-const AGENTS_BUDGET_BYTES = 16 * 1024;
-const AGENTS_FILE = 'templates/agents/AGENTS.md';
-
-// 外部名允许清单:产品运行必需的环境事实,按钦定形态整段放行(不在词根表打洞)。
-// 命中区间若完全落在下列任一模式的匹配区间内,则不算违规。
-const ALLOW_RES = [
-  /CLAUDE(?:\.local)?\.md/g, // 钦定入口文件名:CLAUDE.md 及其 local 对
-  /\.claude-plugin/g,        // 清单目录名(宿主固定读取)
-  /\.qoder-plugin/g,         // 清单目录名(镜像宿主固定读取)
-  /\.claude[\\/]skills/g,    // 双技能目录路径(~/.claude/skills、$env:USERPROFILE\.claude\skills)
-  /descriptionZh/g,          // 镜像清单字段名
-];
-
-// 槽位 = 双花括号包 kebab-case;{{槽位}} 这类中文示例记号不匹配,天然免疫
-const SLOT_RE = /\{\{([a-z0-9]+(?:-[a-z0-9]+)*)\}\}/g;
-// 可选段标记;接受全角/半角冒号
-const MARKER_RE = /<!--\s*可选段\s*[::]\s*(\S+)\s*(开|关闭)\s*-->/g;
-const STAMP_HEAD_RE = /<!--\s*scaffold-stamp:/;
-
-// ---------- 基础设施 ----------
-
-const failures = [];
-let checks = 0;
-/** 失败一行:<file>:<line或槽名> <判定类> <说明> */
-function fail(file, loc, cat, msg) {
-  failures.push(`${file}:${loc} ${cat} ${msg}`);
-}
-
-function walk(absDir) {
-  const out = [];
-  for (const ent of readdirSync(absDir, { withFileTypes: true })) {
-    const p = join(absDir, ent.name);
-    if (ent.isDirectory()) out.push(...walk(p));
-    else out.push(p);
-  }
-  return out;
-}
-
-const fileCache = new Map();
-function read(rel) {
-  if (!fileCache.has(rel)) {
-    const text = readFileSync(join(ROOT, rel), 'utf8');
-    fileCache.set(rel, { text, lines: text.split(/\r?\n/) });
-  }
-  return fileCache.get(rel);
-}
-
-function escapeRe(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function main() {
-  if (!existsSync(TPL_DIR)) {
-    console.error(`validator error: 模板目录不存在:${TPL_DIR}`);
-    return 2;
-  }
-  const templateFiles = walk(TPL_DIR)
-    .map((p) => p.slice(ROOT.length + 1).replaceAll('\\', '/'))
+/**
+ * 发现面:仓根下除 SKIP_DIRS 外的全部文件(仓相对路径、正斜杠、已排序)。
+ * ctx 不用 this,可自由展开注入 config。
+ */
+export function createContext(root = ROOT, skipDirs = SKIP_DIRS, config = {}) {
+  const cache = new Map();
+  const walk = (abs) => {
+    const out = [];
+    for (const ent of readdirSync(abs, { withFileTypes: true })) {
+      if (skipDirs.has(ent.name)) continue;
+      const p = join(abs, ent.name);
+      if (ent.isDirectory()) out.push(...walk(p));
+      else out.push(p);
+    }
+    return out;
+  };
+  const all = walk(root)
+    .map((p) => p.slice(root.length + 1).replaceAll('\\', '/'))
     .sort();
-  const usageFiles = templateFiles.filter((f) => !NON_USAGE.has(f));
+  const text = (rel) => {
+    if (!cache.has(rel)) cache.set(rel, readFileSync(join(root, rel), 'utf8'));
+    return cache.get(rel);
+  };
+  return {
+    root,
+    all,
+    config,
+    files: (re) => all.filter((f) => re.test(f)),
+    text,
+    lines: (rel) => text(rel).split(/\r?\n/),
+  };
+}
 
-  // ---------- 判定 1:槽名双向一致 ----------
-  // 解析登记表:只认「槽位登记」「印章槽」两节内表格体的首列(槽位列)。
-  // 其余章节(槽位语法、文件清单)出现的 {{…}} 是语法示例或路径引用,不算登记。
-  function parseRegistry(regFile) {
-    const slots = new Map(); // 槽名 -> 登记行号
-    let inSection = false;
-    read(regFile).lines.forEach((line, i) => {
-      const h = line.match(/^#{2,}\s*(.+)\s*$/);
-      if (h) {
-        inSection = /槽位登记|印章槽/.test(h[1]);
-        return;
-      }
-      if (!inSection || !line.trimStart().startsWith('|')) return;
-      const firstCell = (line.split('|')[1] ?? '').trim();
-      if (/^:?-{3,}:?$/.test(firstCell)) return; // 表格分隔行
-      for (const m of firstCell.matchAll(SLOT_RE)) {
-        if (!slots.has(m[1])) slots.set(m[1], i + 1);
-      }
-    });
-    return slots;
+function checkFilesIn(checksDir) {
+  if (!existsSync(checksDir)) return [];
+  return readdirSync(checksDir).sort();
+}
+
+/**
+ * 自测子进程的环境:剔除外层测试运行器留下的两个变量。
+ * 嵌套跑(门禁的自测里再跑门禁)时,它们在位会让内层运行器不再用失败退码报告结果,
+ * 于是一场全红自测被读成「全过」——失败安全方向要求把它剔干净。
+ */
+function selfTestEnv() {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_TEST_WORKER_ID;
+  return env;
+}
+
+/**
+ * 载入并运行全部判定件。纯函数:不打印、不退出,结果全在返回值里,便于直测。
+ * @returns {Promise<{checks:number, failures:string[], faults:string[]}>}
+ */
+export async function runChecks(ctx, checksDir = CHECKS_DIR, floor = CHECK_FLOOR) {
+  const failures = [];
+  const faults = [];
+  if (!existsSync(checksDir)) {
+    return { checks: 0, failures, faults: [`校验器自身故障:判定件目录不存在:${checksDir}`] };
   }
 
-  const registries = { [REG9]: parseRegistry(REG9), [REG10]: parseRegistry(REG10) };
-  for (const [regFile, slots] of Object.entries(registries)) {
-    checks++;
-    if (slots.size === 0) {
-      // 登记表解析为空说明表结构漂移,槽位判定已不可信,按失败报出
-      fail(regFile, 1, 'slot-consistency', '登记表未解析出任何槽位(表结构变动?需同步校验器)');
+  // 先全量载入再自检:件可增可拆,故基线数的是**判定件数**而非文件数。
+  const loaded = [];
+  for (const entry of checkFilesIn(checksDir).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))) {
+    try {
+      const mod = await import(pathToFileURL(join(checksDir, entry)).href);
+      for (const c of mod.checks ?? []) loaded.push({ ...c, config: mod.config ?? {} });
+    } catch (e) {
+      faults.push(`校验器自身故障:判定件载入失败 ${entry}:${e?.message ?? e}`);
     }
   }
 
-  // 归属:agents/** -> #9,skill/** 与 plugin/** -> #10
-  const registryFor = (f) => (f.startsWith('templates/agents/') ? REG9 : REG10);
-
-  const usedPerReg = { [REG9]: new Map(), [REG10]: new Map() }; // 槽名 -> 出现处列表
-  for (const f of usageFiles) {
-    const bucket = usedPerReg[registryFor(f)];
-    read(f).lines.forEach((line, i) => {
-      for (const m of line.matchAll(SLOT_RE)) {
-        if (!bucket.has(m[1])) bucket.set(m[1], []);
-        bucket.get(m[1]).push({ file: f, line: i + 1 });
-      }
-    });
+  // 自检一:件数棘轮。少于此数说明判定面被悄悄收窄——静默变窄的门禁比没有门禁更危险。
+  if (loaded.length < floor) {
+    faults.push(`校验器自身故障:判定件 ${loaded.length} 件低于基线 ${floor} 件;收窄判定面须显式改基线并给理由`);
   }
 
-  for (const [regFile, used] of Object.entries(usedPerReg)) {
-    const reg = registries[regFile];
-    // 方向一:用了未登记 -> 红(按文件报首次出现行)
-    for (const [slot, occurrences] of used) {
-      checks++;
-      if (reg.has(slot)) continue;
-      const firstPerFile = new Map();
-      for (const o of occurrences) if (!firstPerFile.has(o.file)) firstPerFile.set(o.file, o.line);
-      for (const [file, line] of firstPerFile) {
-        fail(file, line, 'slot-consistency', `使用了未在 ${regFile} 登记的槽位 {{${slot}}}`);
-      }
-    }
-    // 方向二:登记了未使用 -> 红(定位用槽名)
-    for (const [slot, regLine] of reg) {
-      checks++;
-      if (!used.has(slot)) {
-        fail(regFile, `{{${slot}}}`, 'slot-consistency', `登记于第 ${regLine} 行,但使用面无任何出现`);
-      }
-    }
-  }
-
-  // ---------- 判定 2:可选段配对 ----------
-  // 栈匹配:开压栈、关闭须与栈顶同名;同名重复开、关闭无开、交叉、开而未关都红。
-  for (const f of usageFiles) {
-    checks++;
-    const stack = [];
-    read(f).lines.forEach((line, i) => {
-      for (const m of line.matchAll(MARKER_RE)) {
-        const [, name, kind] = m;
-        if (kind === '开') {
-          const dup = stack.find((s) => s.name === name);
-          if (dup) fail(f, i + 1, 'optional-section', `可选段「${name}」重复开启(前次在第 ${dup.line} 行)`);
-          stack.push({ name, line: i + 1 });
-        } else if (stack.length === 0) {
-          fail(f, i + 1, 'optional-section', `可选段「${name}」关闭无对应开启`);
-        } else {
-          const top = stack[stack.length - 1];
-          if (top.name === name) {
-            stack.pop();
-          } else {
-            const idx = stack.findIndex((s) => s.name === name);
-            if (idx === -1) {
-              fail(f, i + 1, 'optional-section', `可选段「${name}」关闭无对应开启(当前未闭合:「${top.name}」第 ${top.line} 行)`);
-            } else {
-              fail(f, i + 1, 'optional-section', `可选段「${name}」与「${top.name}」(第 ${top.line} 行)交叉嵌套`);
-              stack.splice(idx, 1);
-            }
-          }
-        }
-      }
-    });
-    for (const s of stack) fail(f, s.line, 'optional-section', `可选段「${s.name}」开启后未关闭`);
-  }
-
-  // ---------- 判定 3:印章行 ----------
-  for (const f of templateFiles) {
-    checks++;
-    if (STAMP_EXEMPT.has(f)) continue;
-    if (!STAMP_REQUIRED.has(f)) {
-      // 强制归类:防止新模板悄悄绕过印章判定
-      fail(f, 1, 'stamp', '新模板未归入印章面或豁免面,请先在 scripts/validate.mjs 登记');
+  let checks = 0;
+  for (const c of loaded) {
+    if (!c.id || !c.kind || typeof c.run !== 'function') {
+      faults.push(`校验器自身故障:判定件契约不完整(需 id / kind / run):${c.id ?? '(无名)'}`);
       continue;
     }
-    const expected = `<!-- scaffold-stamp: agent-scaffold/${f}@{{template-commit}} -->`;
-    let sawAny = false;
-    let sawCorrect = false;
-    read(f).lines.forEach((line, i) => {
-      if (!STAMP_HEAD_RE.test(line)) return;
-      sawAny = true;
-      if (line.trim() === expected) sawCorrect = true;
-      else fail(f, i + 1, 'stamp', `印章行与自身路径不一致,应为 ${expected}`);
-    });
-    if (!sawAny) fail(f, 1, 'stamp', `缺少印章行 ${expected}`);
-    else if (!sawCorrect) fail(f, 1, 'stamp', '未找到路径正确的印章行');
-  }
-
-  // ---------- 判定 4:JSON 可解析 ----------
-  for (const f of templateFiles.filter((x) => x.startsWith('templates/plugin/') && x.endsWith('.json'))) {
+    // 类目闭集:写错的 kind 说明该判定形状没被承认,按自身故障报出,不静默降级成通用判定。
+    if (!KINDS.has(c.kind)) {
+      faults.push(`校验器自身故障:${c.id} 的判定类目「${c.kind}」不在闭集五型内(${[...KINDS].join(' / ')});扩类目须给理由`);
+      continue;
+    }
     checks++;
+    const sub = { ...ctx, config: c.config };
+    // 发现面求值也得包在故障层里:它抛异常若直接冒到顶层,进程会以非零码死掉,
+    // 与「有违规」不可区分——三态契约就断了。
+    let corpus;
     try {
-      JSON.parse(read(f).text);
+      corpus = c.discover ? c.discover(sub) : ctx.all;
     } catch (e) {
-      const lm = String(e.message).match(/line (\d+)/); // Node 的解析错误自带行列信息
-      fail(f, lm ? Number(lm[1]) : 1, 'json-parse', `JSON 解析失败:${e.message}`);
+      faults.push(`校验器自身故障:${c.id} 发现面求值异常:${e?.message ?? e}`);
+      continue;
+    }
+    // 自检二:语料下限。空语料下「零违规」是假绿。
+    if (c.floor != null && corpus.length < c.floor) {
+      faults.push(`校验器自身故障:${c.id} 语料 ${corpus.length} 低于下限 ${c.floor};发现方式失效或面被收窄`);
+      continue;
+    }
+    // 自检三:发现面断言。关键区域必须真的出现在本次发现结果里。
+    for (const must of c.face ?? []) {
+      if (!corpus.some((f) => f.startsWith(must))) faults.push(`校验器自身故障:${c.id} 发现面缺关键区域 ${must}`);
+    }
+    try {
+      for (const f of c.run(sub, corpus) ?? []) {
+        const hint = f.hint ?? c.hint;
+        failures.push(`${f.file}:${f.loc} ${c.kind} ${f.msg}${hint ? ` — ${hint}` : ''}`);
+      }
+    } catch (e) {
+      faults.push(`校验器自身故障:${c.id} 执行异常:${e?.message ?? e}`);
     }
   }
+  return { checks, failures, faults };
+}
 
-  // ---------- 判定 5:外部名扫描 ----------
-  // 词根表外置于 scripts/external-names.txt 以便维护;大小写不敏感、整词边界匹配
-  // (\b 保证 frontmatter 不会误中词根 matt);允许清单按区间包含放行。
-  const namesFile = join(SCRIPT_DIR, 'external-names.txt');
-  if (!existsSync(namesFile)) {
-    console.error(`validator error: 词根表缺失:${namesFile}`);
-    return 2;
+/**
+ * 统一调度判定件自测:同一入口既跑判定,也跑资产自带的自测与复现清单。
+ * 判定面收窄的三条路都被堵:件数棘轮管「件少了」,逐件对齐管「件没自测」,自测退出码管「件坏了」。
+ * 纯函数:不打印、不退出,自测输出只取失败行做成 fault。
+ * @returns {{ran:number, faults:string[]}}
+ */
+export function runSelfTests(checksDir = CHECKS_DIR) {
+  const faults = [];
+  if (!existsSync(checksDir)) {
+    return { ran: 0, faults: [`校验器自身故障:判定件目录不存在:${checksDir}`] };
   }
-  const roots = [...new Set(
-    readFileSync(namesFile, 'utf8')
+  const entries = checkFilesIn(checksDir);
+  const testFiles = entries.filter((f) => f.endsWith('.test.mjs'));
+  const checkFileNames = entries.filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
+  // 逐件对齐:每个判定件都要有同形的 <名>.test.mjs。只卡「一支都没有」会放过
+  // 「新增一件却没自测」这种更常见的情形。
+  const missingSpecs = checkFileNames.filter((f) => !testFiles.includes(f.replace(/\.mjs$/, '.test.mjs')));
+  if (missingSpecs.length) {
+    faults.push(
+      `校验器自身故障:判定件缺同形自测:${missingSpecs.join(', ')};每件须配 <名>.test.mjs(一正一反夹具)`,
+    );
+  }
+  if (testFiles.length === 0) return { ran: 0, faults };
+  const r = spawnSync(process.execPath, ['--test', ...testFiles.map((f) => join(checksDir, f))], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: selfTestEnv(),
+  });
+  if (r.error) {
+    faults.push(`校验器自身故障:自测无法启动:${r.error.message}`);
+    return { ran: testFiles.length, faults };
+  }
+  if (r.status !== 0) {
+    const failed = String(`${r.stdout ?? ''}${r.stderr ?? ''}`)
       .split(/\r?\n/)
-      .map((l) => l.replace(/#.*$/, '').trim().toLowerCase())
-      .filter(Boolean),
-  )];
-  if (roots.length === 0) {
-    console.error('validator error: 词根表为空,外部名判定失去意义');
-    return 2;
+      .filter((l) => /^\s*not ok /.test(l))
+      .slice(0, 5)
+      .map((l) => l.trim());
+    faults.push(`校验器自身故障:判定件自测未全过(${testFiles.length} 支);${failed.join(' | ') || '重跑 node --test 看详情'}`);
   }
-  for (const r of roots) {
-    if (!/^[a-z0-9][a-z0-9.-]*[a-z0-9]$|^[a-z0-9]$/.test(r)) {
-      // 词根首尾必须是字母数字,否则 \b 边界失效、匹配结果不可信
-      console.error(`validator error: 非法词根「${r}」(首尾须为小写字母或数字)`);
-      return 2;
-    }
-  }
-  const rootRes = roots.map((root) => ({ root, re: new RegExp(`\\b${escapeRe(root)}\\b`, 'gi') }));
+  return { ran: testFiles.length, faults };
+}
 
-  for (const f of templateFiles) {
-    checks++;
-    read(f).lines.forEach((line, i) => {
-      const allowed = [];
-      for (const re of ALLOW_RES) {
-        for (const m of line.matchAll(re)) allowed.push([m.index, m.index + m[0].length]);
-      }
-      for (const { root, re } of rootRes) {
-        for (const m of line.matchAll(re)) {
-          const s = m.index;
-          const e = s + m[0].length;
-          if (allowed.some(([a, b]) => s >= a && e <= b)) continue;
-          fail(f, i + 1, 'external-name', `命中外部名词根「${root}」(原文「${m[0]}」);运行必需的环境事实请在允许清单登记`);
-        }
-      }
-    });
+async function main() {
+  // 顶层兜底:任何未预期异常都必须落到 faults(退 2),绝不能以「非零退出码」冒充「有违规」。
+  let res;
+  try {
+    const ctx = createContext();
+    res = await runChecks(ctx);
+  } catch (e) {
+    res = { checks: 0, failures: [], faults: [`校验器自身故障:调度异常:${e?.message ?? e}`] };
   }
+  const { checks, failures, faults } = res;
+  faults.push(...runSelfTests().faults);
+  for (const f of failures) console.log(f);
+  for (const f of faults) console.log(f);
+  // 汇总行必须带 faults:只报 failures 时,校验器自身故障会读成「0 failures」= 全绿。
+  console.log(`${checks} checks, ${failures.length} failures, ${faults.length} faults`);
+  return exitCode({ failures, faults });
+}
 
-  // ---------- 判定 6:AGENTS.md 体量预算 ----------
-  checks++;
-  const agentsSize = statSync(join(ROOT, AGENTS_FILE)).size;
-  if (agentsSize > AGENTS_BUDGET_BYTES) {
-    fail(AGENTS_FILE, 1, 'size-budget', `${agentsSize} 字节超出预算 ${AGENTS_BUDGET_BYTES}(Codex 注入上限 32KiB 的半额富余值)`);
-  }
-
-  // ---------- 汇总 ----------
-  for (const line of failures) console.log(line);
-  console.log(`${checks} checks, ${failures.length} failures`);
+/**
+ * 退出码三态:0 = 全绿;1 = 存在违规;2 = 校验器自身故障。
+ * 自身故障优先于违规——门禁坏了比门禁报红更严重,两者不能混成一态。
+ */
+export function exitCode({ failures = [], faults = [] } = {}) {
+  if (faults.length) return 2;
   return failures.length ? 1 : 0;
 }
 
-try {
-  process.exit(main());
-} catch (e) {
-  console.error(`validator error: ${e?.stack ?? e}`);
-  process.exit(2);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().then((code) => process.exit(code));
 }
