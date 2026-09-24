@@ -14,6 +14,7 @@ export const config = {
     'templates/skill/SKILL.md',
     'templates/skill/SKILL.command.md',
     'templates/validator/',
+    'templates/hooks/',
   ],
   exempt: [
     'templates/SLOTS.md',
@@ -25,6 +26,8 @@ export const config = {
     'templates/plugin/.qoder-plugin/plugin.json',
     'templates/validator/SLOTS.md',
     'templates/validator/FORMAT.md',
+    'templates/hooks/SLOTS.md',
+    'templates/hooks/host/.claude/hooks.fragment.json',
   ],
 };;
 
@@ -44,7 +47,7 @@ export const checks = [
     run(ctx, corpus) {
       const { required, exempt } = ctx.config;
       const hit = (f, p) => (p.endsWith('/') ? f.startsWith(p) : f === p);
-      const lineRe = /(?:<!--|\/\/)\s*(scaffold-stamp:.*?)\s*(?:-->)?$/;
+      const lineRe = /(?:<!--|\/\/|#)\s*(scaffold-stamp:.*?)\s*(?:-->)?$/;
       const commitRe = /^[0-9a-f]{7,40}(\+dirty)?$/;
       const expected = (f) => `scaffold-stamp: agent-scaffold/${f}@`;
       const stampOk = (value, f) => {

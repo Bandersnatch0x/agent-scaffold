@@ -14,6 +14,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHECK_FLOOR } from '../validate.mjs';
 
 const CHECKS_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO = join(CHECKS_DIR, '..', '..');
@@ -81,7 +82,8 @@ function probe(rel, mutate, expect) {
 test('判定力:副本上的门禁自身零违规(基准)', () => {
   const r = gate();
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /9 checks, 0 failures, 0 faults/);
+  // 件数写死会随着判定面增长而失效,这里只断言「零违规零故障」
+  assert.match(r.out, /^\d+ checks, 0 failures, 0 faults$/m);
 });
 
 test('判定力:登记类 —— 未登记槽位', () => {
@@ -204,15 +206,19 @@ test('判定力:归属类 —— 新文件不属于任何已声明集合', () =>
 });
 
 test('判定力:失败安全 —— 件数棘轮(删件不改基线)', () => {
-  probe(
-    'scripts/checks/budget.mjs',
-    (abs) => {
-      const t = readFileSync(abs, 'utf8');
-      rmSync(abs);
-      return () => writeFileSync(abs, t);
-    },
-    { status: 2, match: /校验器自身故障:判定件 8 件低于基线 9 件/ },
-  );
+  // 删到低于基线为止(件数可能已经高于基线,只删一件不一定触线)
+  const dir = 'scripts/checks';
+  const total = readdirSync(path(dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs')).length;
+  const victims = readdirSync(path(dir))
+    .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
+    .slice(0, total - CHECK_FLOOR + 1);
+  assert.ok(victims.length > 0, '基线已高于实际件数,夹具失去意义');
+  const saved = new Map(victims.map((f) => [f, readFileSync(path(`${dir}/${f}`))]));
+  for (const f of victims) rmSync(path(`${dir}/${f}`));
+  const r = gate();
+  for (const [f, buf] of saved) writeFileSync(path(`${dir}/${f}`), buf);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /校验器自身故障:判定件 \d+ 件低于基线 \d+ 件/);
 });
 
 test('判定力:失败安全 —— 判定件自测未全过', () => {

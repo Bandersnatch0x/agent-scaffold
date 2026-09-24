@@ -16,6 +16,8 @@ export const config = {
     '\\.qoder-plugin',
     '\\.claude[\\\\/]skills',
     '\\.codex[\\\\/]skills',
+    '\\.claude[\\\\/]',
+    'CLAUDE_[A-Z_]+',
     'descriptionZh',
   ],
   // 豁免面:词根表自身(自动)与词汇判定件本身——它整篇就是允许清单的字面量,不豁免即自曝

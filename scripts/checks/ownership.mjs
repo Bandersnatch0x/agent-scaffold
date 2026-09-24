@@ -14,6 +14,7 @@ export const config = {
     'skill 骨架模板': 'templates/skill/',
     'plugin 骨架模板': 'templates/plugin/',
     'validator 资产模板': 'templates/validator/',
+    '钩子资产模板': 'templates/hooks/',
     装配技能: 'skills/',
     门禁脚本: 'scripts/',
     文档: 'docs/',

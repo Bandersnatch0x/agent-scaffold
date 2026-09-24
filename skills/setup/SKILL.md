@@ -1,8 +1,8 @@
 ---
 name: setup
-description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the four working-rules documents with repository-specific slot values, /setup validator installs the mechanical validator and its delivery gate, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions, adding a mechanical gate, or starting a new skill or plugin from the templates.
+description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the working-rules documents with repository-specific slot values, /setup validator installs the mechanical validator and its delivery gate, /setup hooks installs the project-plane and local-plane hooks, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions, adding a mechanical gate or commit guards, or starting a new skill or plugin from the templates.
 disable-model-invocation: true
-argument-hint: "agents | validator | skill <name> | plugin <name>"
+argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 ---
 
 # /setup:agent 资产装配
@@ -15,6 +15,7 @@ argument-hint: "agents | validator | skill <name> | plugin <name>"
 | `/setup skill <name>` | skill 骨架(单技能目录) |
 | `/setup plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
 | `/setup validator` | 机械校验器:调度壳 + 判定件(按登记表裁剪规则逐件装配,兼作目标仓交付门禁) |
+| `/setup hooks` | 钩子资产:项目面 git 钩子(快修 / 拦截)与宿主平面钩子(守卫),两面分别冒烟 |
 
 缺子命令或子命令不认识 → 报上表用法即停,不猜。`skill` / `plugin` 缺 `<name>` → 追问一次。
 
@@ -142,6 +143,17 @@ argument-hint: "agents | validator | skill <name> | plugin <name>"
 5. **装配即冒烟,两条都要过**:`node scripts/validate.mjs`(退出 0)与 `node --test scripts/checks/*.test.mjs`(全通过;须给**文件通配**,目录形式在 Node 24 / Windows 上报 `MODULE_NOT_FOUND`)。任一不过即装配失败,不留半装状态。
 6. **报告**:逐件标注 已装配 / 未装配(及裁剪理由),并给落点与印章值。
 
+## /setup hooks
+
+1. **读登记表**:读模板源 `templates/hooks/SLOTS.md`——面与约束归属、类型集(闭集四型)、文件清单与装配落点、槽位登记、宿主平面装配指引、装配行为全在表内,照表办,本技能不复述。
+2. **默认关,且两面各一开关**:参数「钩子」(git 平面)与「宿主面」(宿主平面)均默认关,须分别显式开;「注入型」仅宿主面开启时可选且默认关。
+3. **面先分清再落盘**:项目面件随仓提交、约束全体维护者;本地面件只约束本机用户、**永不进任何提交建议**。报告逐件标注所属面。
+4. **作业集扫描填充**:按目标仓的门禁命令与再生命令,扫出秒级子集提案 `{{quick-checks}}` 与可机械修的 `{{autofix-commands}}`;硬约束是**不得出现门禁命令之外的命令**,绝不反射式跑全量。
+5. **行尾锁定**:项目面壳脚本必须锁 LF——目标仓无 `.gitattributes` 则新建,补一行 `.githooks/** eol=lf`(本仓同例见根 `.gitattributes`);本地面件不入索引,无需锁。
+6. **合并不覆盖**:宿主配置已有内容时把钩子并入既有数组,绝不整文件覆盖;触碰既有配置一律逐文件 diff 批准。
+7. **装配件不写 git 配置**:`core.hooksPath` 由用户自行执行;报告里给出一行提示,不代为写入。
+8. **两面分别冒烟,缺一即装配失败**:项目面故意提交一次(钩子未触发即失败);本地面按登记表第 7 步喂 JSON,断言退出码与 stderr 文案相符。不留半装状态。
+
 ## 边界
 
 - 只写当前运行仓库的工作区;**不 push、不动 git 历史**(不 rebase、不 amend 既有提交);是否 commit 装配产物由用户定。
@@ -149,4 +161,4 @@ argument-hint: "agents | validator | skill <name> | plugin <name>"
 - 不覆盖任何未批准内容;快速失败优于带伤继续。
 - **re-init 升级出界**:印章落后时,本技能到「报差异即止」为止;落后印章与新模板的合并升级另立流程,不在此做。
 - **毕业指路**:骨架技能成熟后迁入成品技能仓的流程见模板源 `templates/skill/GRADUATION.md`,本技能只指路、不代办。
-- 何时问人:非 `main` / dirty 的继续确认、必答槽缺答、合并草案与薄引用改写的批准、拒装后的处置选择、校验器装配的开关与逐件裁剪。
+- 何时问人:非 `main` / dirty 的继续确认、必答槽缺答、合并草案与薄引用改写的批准、拒装后的处置选择、校验器装配的开关与逐件裁剪、钩子两面的开关与宿主配置合并、本地面落点落进 `.gitignore` 的那一条。

@@ -13,17 +13,18 @@
 const SLOT_RE = /\{\{([a-z0-9]+(?:-[a-z0-9]+)*)\}\}/g;
 
 export const config = {
-  // {{registries}}:[{file:'<登记表路径>',scope:['<路径前缀>'],section:'<节标题正则源串>',exempt:['<使用面豁免路径>']}]
+  // {{registries}}:[{file:'<登记表路径>',scope:['<路径前缀>'],section:'<节标题正则源串>',exempt:['<使用面豁免路径>'],reuse:[{file,section}]}]
   //   file   = 登记表自身;它住在自己范围内时自动豁免(表行的槽位不是「使用面」)
   //   scope  = 本表管哪块(发现面);归属只来自这里,不来自硬编码前缀表
   //   section= 认定登记的节标题(其余章节出现的 {{…}} 是语法示例,不算登记)
   //   exempt = 范围内含**示例槽位**的说明件(如带样例的 README / 自测夹具);不豁免则「登记了未用」会被样例顶掉
+  //   reuse  = 复用槽的来源表:本表刻意不重复登记他表已登记的槽位(如门禁命令、再生命令);
+  //            来源表须自带节标题,不能借用本表的 section
   registries: [],
 };
 
 function parseRegistry(ctx, reg) {
-  const sectionRe = new RegExp(reg.section);
-  const slots = new Map();
+  const sectionRe = new RegExp(reg.section);  const slots = new Map();
   let inSection = false;
   ctx.lines(reg.file).forEach((line, i) => {
     const h = line.match(/^#{2,}\s*(.+?)\s*$/);
@@ -50,8 +51,16 @@ export const checks = [
       if (registries.length === 0) throw new Error('登记表声明为空,登记判定失去意义');
       const out = [];
       for (const reg of registries) {
-        const declared = parseRegistry(ctx, reg);
-        if (declared.size === 0) throw new Error(`登记表未解析出任何槽位(表结构漂移?):${reg.file}`);
+        const own = parseRegistry(ctx, reg);
+        if (own.size === 0) throw new Error(`登记表未解析出任何槽位(表结构漂移?):${reg.file}`);
+        // 复用槽:来源表的声明只**放行**「用了未登记」,不参与「登记了未用」——
+        // 否则本表会被迫使用他表全部槽位,复用就变成了全量搬入。
+        const declared = new Set(own.keys());
+        for (const donor of reg.reuse ?? []) {
+          const donorSlots = parseRegistry(ctx, donor);
+          if (donorSlots.size === 0) throw new Error(`复用槽来源表未解析出任何槽位(表结构漂移?):${donor.file}`);
+          for (const slot of donorSlots.keys()) declared.add(slot);
+        }
         const used = new Map();
         const exempt = reg.exempt ?? [];
         for (const f of ctx.all) {
@@ -78,7 +87,7 @@ export const checks = [
             out.push({ file, loc: line, msg: `使用了未在 ${reg.file} 登记的槽位 {{${slot}}}` });
           }
         }
-        for (const [slot, line] of declared) {
+        for (const [slot, line] of own) {
           if (used.has(slot)) continue;
           out.push({ file: reg.file, loc: `{{${slot}}}`, msg: `登记于第 ${line} 行,但使用面无任何出现` });
         }
