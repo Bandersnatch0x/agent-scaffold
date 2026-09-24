@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/budget.test.mjs@d680e07
+// scaffold-stamp: agent-scaffold/templates/validator/checks/budget.test.mjs@a3b5a0d
 
 /**
  * 判定件自测:配额类。双向对抗——超限必须报出,未超限必须不报;

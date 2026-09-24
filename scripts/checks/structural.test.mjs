@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/structural.test.mjs@d680e07
+// scaffold-stamp: agent-scaffold/templates/validator/checks/structural.test.mjs@a3b5a0d
 
 /**
  * 判定件自测:双向对抗夹具。

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scaffold-stamp: agent-scaffold/templates/validator/validate.mjs@d680e07
+// scaffold-stamp: agent-scaffold/templates/validator/validate.mjs@a3b5a0d
 // 本仓实例:由上述模板装配而来(槽位已按本仓填定);本仓自加的判定另有件,见 scripts/checks/stamp.mjs。
 //
 // 本仓裁剪(对照 templates/validator/SLOTS.md 的裁剪规则):
