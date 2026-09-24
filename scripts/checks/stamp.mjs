@@ -26,6 +26,7 @@ export const config = {
     'templates/plugin/.qoder-plugin/plugin.json',
     'templates/validator/SLOTS.md',
     'templates/validator/FORMAT.md',
+    'templates/AGENTS.md',
     'templates/hooks/SLOTS.md',
     'templates/hooks/host/.claude/hooks.fragment.json',
   ],
