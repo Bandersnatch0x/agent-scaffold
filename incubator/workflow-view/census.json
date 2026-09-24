@@ -1,0 +1,153 @@
+{
+  "map": 19,
+  "snapshot": "2026-09-24T17:52:58.954Z",
+  "fetched": 12,
+  "tickets": [
+    {
+      "number": 20,
+      "title": "研究:治理标杆仓 agent 资产与治理机制盘点",
+      "state": "closed",
+      "labels": [
+        "wayfinder:research"
+      ],
+      "assignees": [],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 21,
+      "title": "研究:mattpocock-skills 全集机制盘点",
+      "state": "closed",
+      "labels": [
+        "wayfinder:research"
+      ],
+      "assignees": [],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 22,
+      "title": "研究:Superpowers 技能组织与环境支撑盘点",
+      "state": "closed",
+      "labels": [
+        "wayfinder:research"
+      ],
+      "assignees": [],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 23,
+      "title": "研究:图示设计纪律与视觉化载体选型",
+      "state": "closed",
+      "labels": [
+        "wayfinder:research"
+      ],
+      "assignees": [],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 24,
+      "title": "设计:钩子装配资产模板",
+      "state": "closed",
+      "labels": [
+        "wayfinder:prototype"
+      ],
+      "assignees": [
+        "Bandersnatch0x"
+      ],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 25,
+      "title": "设计:机械校验器装配模板",
+      "state": "closed",
+      "labels": [
+        "wayfinder:prototype"
+      ],
+      "assignees": [
+        "Bandersnatch0x"
+      ],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 26,
+      "title": "设计:多代理执行可选段内容",
+      "state": "closed",
+      "labels": [
+        "wayfinder:prototype"
+      ],
+      "assignees": [
+        "Bandersnatch0x"
+      ],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 27,
+      "title": "设计:成谱与成票命令骨架",
+      "state": "closed",
+      "labels": [
+        "wayfinder:prototype"
+      ],
+      "assignees": [
+        "Bandersnatch0x"
+      ],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 28,
+      "title": "设计:工作流视觉化 skill(静态流程视图)",
+      "state": "closed",
+      "labels": [
+        "wayfinder:prototype"
+      ],
+      "assignees": [
+        "Bandersnatch0x"
+      ],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 29,
+      "title": "设计:工作流视觉化 skill(动态状态视图)",
+      "state": "closed",
+      "labels": [
+        "wayfinder:prototype"
+      ],
+      "assignees": [
+        "Bandersnatch0x"
+      ],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 30,
+      "title": "裁决:视觉化 skill 的交付形态(是否随 /setup 落目标仓)",
+      "state": "closed",
+      "labels": [
+        "wayfinder:grilling"
+      ],
+      "assignees": [
+        "Bandersnatch0x"
+      ],
+      "blockedBy": [],
+      "blockedByExternal": false
+    },
+    {
+      "number": 31,
+      "title": "Spec: agent-scaffold v2 工具套件与运行环境落地",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "assignees": [],
+      "blockedBy": [],
+      "blockedByExternal": false
+    }
+  ]
+}
