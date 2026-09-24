@@ -3,11 +3,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createContext } from '../validate.mjs';
 import { checks as structural } from './structural.mjs';
+
+const REPO = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), 'validator-optional-'));
@@ -64,4 +67,18 @@ test('optional-sections:豁免面内的语法示例不判,范围外不判', () =
   const found = run(root, { optionalSectionExempt: ['templates/SLOTS.md'] });
   assert.equal(found.length, 1);
   assert.equal(found[0].file, 'templates/a.md');
+});
+
+// 开关不变量:同一个可选段必须**同名**成对出现在它声明的每份装配件里,
+// 且整段删除后不得留下指向它的悬空指针(票 04 判据二)。
+test('optional-sections:多代理执行开关在两份装配件里同名成对,关掉后不留悬空指针', () => {
+  const OPEN = '<!-- 可选段:多代理执行 开 -->';
+  const CLOSE = '<!-- 可选段:多代理执行 关闭 -->';
+  for (const rel of ['templates/agents/dev-workflow.md', 'templates/agents/issue-tracker.md']) {
+    const text = readFileSync(join(REPO, rel), 'utf8');
+    assert.equal(text.split(OPEN).length - 1, 1, `${rel}:开标记不唯一`);
+    assert.equal(text.split(CLOSE).length - 1, 1, `${rel}:关闭标记不唯一`);
+    const switchedOff = text.replace(/<!-- 可选段:多代理执行 开 -->[\s\S]*?<!-- 可选段:多代理执行 关闭 -->\n?/g, '');
+    assert.equal(/多代理/.test(switchedOff), false, `${rel}:关掉开关后仍留「多代理」悬空指针`);
+  }
 });
