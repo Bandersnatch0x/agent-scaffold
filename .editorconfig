@@ -1,0 +1,18 @@
+# 编辑器层约定。git 层(行尾归一、属性)由 .gitattributes 负责,两者分工不重叠。
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.md]
+# 文档按自然段硬换行,行尾空格不承载语义
+trim_trailing_whitespace = true
