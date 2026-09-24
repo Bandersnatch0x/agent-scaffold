@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.mjs@d680e07
+// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.mjs@a3b5a0d
 
 /**
  * 归属类:强制归类。每个被跟踪的文本文件必须落在某个已声明集合内。
@@ -17,6 +17,7 @@ export const config = {
     '钩子资产模板': 'templates/hooks/',
     装配技能: 'skills/',
     门禁脚本: 'scripts/',
+    孵化区: 'incubator/',
     文档: 'docs/',
   },
 };
