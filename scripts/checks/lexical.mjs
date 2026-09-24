@@ -21,7 +21,8 @@ export const config = {
     'descriptionZh',
   ],
   // 豁免面:词根表自身(自动)与词汇判定件本身——它整篇就是允许清单的字面量,不豁免即自曝
-  exempt: ['scripts/checks/lexical.mjs'],
+  // 豁免面还含:冻结票况快照——它的字段值是本仓历史议题题名,属数据不是产品措辞
+  exempt: ['scripts/checks/lexical.mjs', 'incubator/workflow-view/census.json'],
   // 本仓规则在全仓生效:产品内容、代理指令、门禁脚本一视同仁
   scanPrefixes: [''],
 };
