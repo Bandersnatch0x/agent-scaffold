@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/dispatch.test.mjs@f4dfb89
+// scaffold-stamp: agent-scaffold/templates/validator/checks/dispatch.test.mjs@d680e07
 
 /**
  * 调度壳自测:验的是**失败安全**——三自检必须真的能报警,退码三态必须分得开。

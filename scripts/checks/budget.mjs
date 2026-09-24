@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/budget.mjs@f4dfb89
+// scaffold-stamp: agent-scaffold/templates/validator/checks/budget.mjs@d680e07
 
 /**
  * 配额类:按清单给单文件体积封顶。防的是指令文件与文档随时间膨胀。
