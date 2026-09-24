@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/lexical.mjs@f4dfb89
+// scaffold-stamp: agent-scaffold/templates/validator/checks/lexical.mjs@d680e07
 
 /**
  * 词汇类:禁用词根 + 允许区间。判的是「不该出现的词」,故发现面是全仓文本。
