@@ -1,0 +1,100 @@
+// 本仓自加(不在装配模板内):门禁端到端回归。
+// 验的是「一条命令进出三态」:干净退 0、有违规退 1、门禁自身坏了退 2,且汇总行必报 faults。
+//
+// 夹具刻意用**合成判定面**(临时目录里的平凡判定件),不用本仓真实的判定件面:
+// 门禁会把 checks/ 下的自测一并拉起,若这里再拉起真实面,就会自测套自测地递归下去。
+
+/**
+ * 判定面按调度壳的件数基线 CHECK_FLOOR 生成同量平凡件,且**逐件配同形自测**(调度壳的硬要求),
+ * 故基线或自测规则的改动不会让本文件失效。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CHECK_FLOOR } from '../validate.mjs';
+
+const CHECKS_DIR = dirname(fileURLToPath(import.meta.url));
+const GATE = join(CHECKS_DIR, '..', 'validate.mjs');
+
+const TRIVIAL = (id, extra = '') =>
+  `export const checks = [{ id: '${id}', kind: 'structural', hint: '照做即可', run() { return []; }${extra} }];\n`;
+const TRIVIAL_TEST = (id) => `import { test } from 'node:test';\ntest('${id}', () => {});\n`;
+
+function face(overrides = {}, withTests = true) {
+  const dir = mkdtempSync(join(tmpdir(), 'validator-gate-face-'));
+  for (let i = 0; i < CHECK_FLOOR; i += 1) {
+    writeFileSync(join(dir, `c${i}.mjs`), overrides[i] ?? TRIVIAL(`ok${i}`));
+    if (withTests) writeFileSync(join(dir, `c${i}.test.mjs`), TRIVIAL_TEST(`c${i}`));
+  }
+  return dir;
+}
+
+function gate(checksDir, root = undefined) {
+  const env = { ...process.env, VALIDATE_CHECKS_DIR: checksDir };
+  if (root) env.VALIDATE_ROOT = root;
+  // 外层测试运行器留下的变量会让子进程退码失真,这里一并剔除
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_TEST_WORKER_ID;
+  const r = spawnSync(process.execPath, [GATE], { encoding: 'utf8', env });
+  return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+}
+
+const summary = (out) => {
+  const m = out.match(/(\d+) checks, (\d+) failures, (\d+) faults/);
+  assert.ok(m, `输出里没有汇总行:\n${out}`);
+  return { checks: Number(m[1]), failures: Number(m[2]), faults: Number(m[3]) };
+};
+
+test('门禁端到端:满基线且零违规退 0', () => {
+  const r = gate(face());
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(summary(r.out), { checks: CHECK_FLOOR, failures: 0, faults: 0 });
+});
+
+test('门禁端到端:有违规退 1,违规行带 kind 与修复指引', () => {
+  const r = gate(
+    face({
+      0: `export const checks = [{ id: 'hits', kind: 'structural', hint: '改指向真实路径', run() { return [{ file: 'docs/x.md', loc: 3, msg: '相对链接目标不存在' }]; } }];\n`,
+    }),
+  );
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(summary(r.out), { checks: CHECK_FLOOR, failures: 1, faults: 0 });
+  assert.match(r.out, /docs\/x\.md:3 structural 相对链接目标不存在 — 改指向真实路径/);
+});
+
+test('门禁端到端:判定件执行异常退 2,且 faults 不得被读成 0', () => {
+  const r = gate(face({ 0: `export const checks = [{ id: 'boom', kind: 'structural', run() { throw new Error('炸了'); } }];\n` }));
+  assert.equal(r.status, 2, r.out);
+  assert.equal(summary(r.out).faults, 1);
+  assert.match(r.out, /校验器自身故障:boom 执行异常:炸了/);
+});
+
+test('门禁端到端:发现面求值抛异常也退 2(不得以非零码冒充「有违规」)', () => {
+  const r = gate(
+    face({
+      0: `export const checks = [{ id: 'badDiscover', kind: 'structural', discover() { throw new Error('发现面炸了'); }, run() { return []; } }];\n`,
+    }),
+  );
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /校验器自身故障:badDiscover 发现面求值异常:发现面炸了/);
+});
+
+test('门禁端到端:没填够基线(判定面被收窄)退 2', () => {
+  const dir = face();
+  assert.equal(gate(dir).status, 0);
+  const last = readdirSync(dir).filter((f) => /^c\d+\.mjs$/.test(f)).sort().at(-1);
+  unlinkSync(join(dir, last));
+  const after = gate(dir);
+  assert.equal(after.status, 2, after.out);
+  assert.match(after.out, /低于基线/);
+});
+
+test('门禁端到端:判定件缺同形自测退 2', () => {
+  const r = gate(face({}, false));
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /判定件缺同形自测/);
+});

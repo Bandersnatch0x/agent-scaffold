@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+// scaffold-stamp: agent-scaffold/templates/validator/validate.mjs@{{template-commit}}
+//
+// 装配指引(填毕删除本段,印章行保留):
+//   1. 本件装配为 <目标仓>/scripts/validate.mjs;checks/ 目录整体跟随落盘。
+//   2. CHECK_FLOOR 改为目标仓实际判定件数(棘轮基线:只增不减,减须改此数并在报告里给理由)。
+//   3. 把 `node scripts/validate.mjs` 加入交付门禁命令;已在则不动。
+//   4. 冒烟:node scripts/validate.mjs 与 node --test scripts/checks/*.test.mjs 均须通过(须给文件通配,目录形式在 Node 24 / Windows 上报 MODULE_NOT_FOUND)。
+//
+// 槽位约定(本模板集专属):JS 模板件的槽位一律住**行尾注释**,该行的有效代码是
+// 空值安全的默认值——未填的模板必须仍是合法 JS,否则门禁读不了它、自测也 import 不了它。
+// 装配时整行替换为填入值的等价代码;默认值方向一律取「失败安全」(漏填则门禁转红,不转静默)。
+
+/**
+ * 机械校验器骨架 — 调度壳
+ *
+ * 本件只有六件事:遍历发现面 → 载入判定件 → 判定件自检 → 调度 → 统一调度判定件自测 → 汇总退出。
+ * 判定逻辑一律不进本件,住 checks/ 下各件;每件导出 config 与 checks[]。
+ *
+ * 退出码:0 = 全绿;1 = 存在违规;2 = 校验器自身故障(件数低于基线、语料低于下限、发现面断言不成立、
+ * 判定件自测未全过)。三态可区分是刻意的:自身故障与违规混成一态,会把「门禁坏了」读成「有违规」。
+ *
+ * 违规行:`<file>:<loc> <kind> <说明> — <hint>`
+ * 汇总行:`N checks, M failures, K faults`(faults 必报:只报 failures 会把自身故障读成全绿)
+ *
+ * 载体:仅 node 内建;无第三方依赖。核心流程为可直测纯函数(runChecks / runSelfTests)。
+ */
+
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const ROOT = process.env.VALIDATE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..');
+export const CHECKS_DIR = process.env.VALIDATE_CHECKS_DIR || join(ROOT, 'scripts', 'checks');
+export const CHECK_FLOOR = 5; // {{check-count-floor}}:目标仓判定件数;只增不减
+export const SKIP_DIRS = new Set(['.git', '.scratch', '.agents', 'node_modules']); // {{skip-dirs}}
+
+// 判定类目闭集五型。类目给逻辑形状,参数给仓情;扩类目须给理由(已有类目能表达的差异一律落参数)。
+export const KINDS = new Set(['structural', 'registry', 'lexical', 'budget', 'ownership']);
+
+/**
+ * 发现面:仓根下除 SKIP_DIRS 外的全部文件(仓相对路径、正斜杠、已排序)。
+ * ctx 不用 this,可自由展开注入 config。
+ */
+export function createContext(root = ROOT, skipDirs = SKIP_DIRS, config = {}) {
+  const cache = new Map();
+  const walk = (abs) => {
+    const out = [];
+    for (const ent of readdirSync(abs, { withFileTypes: true })) {
+      if (skipDirs.has(ent.name)) continue;
+      const p = join(abs, ent.name);
+      if (ent.isDirectory()) out.push(...walk(p));
+      else out.push(p);
+    }
+    return out;
+  };
+  const all = walk(root)
+    .map((p) => p.slice(root.length + 1).replaceAll('\\', '/'))
+    .sort();
+  const text = (rel) => {
+    if (!cache.has(rel)) cache.set(rel, readFileSync(join(root, rel), 'utf8'));
+    return cache.get(rel);
+  };
+  return {
+    root,
+    all,
+    config,
+    files: (re) => all.filter((f) => re.test(f)),
+    text,
+    lines: (rel) => text(rel).split(/\r?\n/),
+  };
+}
+
+function checkFilesIn(checksDir) {
+  if (!existsSync(checksDir)) return [];
+  return readdirSync(checksDir).sort();
+}
+
+/**
+ * 自测子进程的环境:剔除外层测试运行器留下的两个变量。
+ * 嵌套跑(门禁的自测里再跑门禁)时,它们在位会让内层运行器不再用失败退码报告结果,
+ * 于是一场全红自测被读成「全过」——失败安全方向要求把它剔干净。
+ */
+function selfTestEnv() {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_TEST_WORKER_ID;
+  return env;
+}
+
+/**
+ * 载入并运行全部判定件。纯函数:不打印、不退出,结果全在返回值里,便于直测。
+ * @returns {Promise<{checks:number, failures:string[], faults:string[]}>}
+ */
+export async function runChecks(ctx, checksDir = CHECKS_DIR, floor = CHECK_FLOOR) {
+  const failures = [];
+  const faults = [];
+  if (!existsSync(checksDir)) {
+    return { checks: 0, failures, faults: [`校验器自身故障:判定件目录不存在:${checksDir}`] };
+  }
+
+  // 先全量载入再自检:件可增可拆,故基线数的是**判定件数**而非文件数。
+  const loaded = [];
+  for (const entry of checkFilesIn(checksDir).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))) {
+    try {
+      const mod = await import(pathToFileURL(join(checksDir, entry)).href);
+      for (const c of mod.checks ?? []) loaded.push({ ...c, config: mod.config ?? {} });
+    } catch (e) {
+      faults.push(`校验器自身故障:判定件载入失败 ${entry}:${e?.message ?? e}`);
+    }
+  }
+
+  // 自检一:件数棘轮。少于此数说明判定面被悄悄收窄——静默变窄的门禁比没有门禁更危险。
+  if (loaded.length < floor) {
+    faults.push(`校验器自身故障:判定件 ${loaded.length} 件低于基线 ${floor} 件;收窄判定面须显式改基线并给理由`);
+  }
+
+  let checks = 0;
+  for (const c of loaded) {
+    if (!c.id || !c.kind || typeof c.run !== 'function') {
+      faults.push(`校验器自身故障:判定件契约不完整(需 id / kind / run):${c.id ?? '(无名)'}`);
+      continue;
+    }
+    // 类目闭集:写错的 kind 说明该判定形状没被承认,按自身故障报出,不静默降级成通用判定。
+    if (!KINDS.has(c.kind)) {
+      faults.push(`校验器自身故障:${c.id} 的判定类目「${c.kind}」不在闭集五型内(${[...KINDS].join(' / ')});扩类目须给理由`);
+      continue;
+    }
+    checks++;
+    const sub = { ...ctx, config: c.config };
+    // 发现面求值也得包在故障层里:它抛异常若直接冒到顶层,进程会以非零码死掉,
+    // 与「有违规」不可区分——三态契约就断了。
+    let corpus;
+    try {
+      corpus = c.discover ? c.discover(sub) : ctx.all;
+    } catch (e) {
+      faults.push(`校验器自身故障:${c.id} 发现面求值异常:${e?.message ?? e}`);
+      continue;
+    }
+    // 自检二:语料下限。空语料下「零违规」是假绿。
+    if (c.floor != null && corpus.length < c.floor) {
+      faults.push(`校验器自身故障:${c.id} 语料 ${corpus.length} 低于下限 ${c.floor};发现方式失效或面被收窄`);
+      continue;
+    }
+    // 自检三:发现面断言。关键区域必须真的出现在本次发现结果里。
+    for (const must of c.face ?? []) {
+      if (!corpus.some((f) => f.startsWith(must))) faults.push(`校验器自身故障:${c.id} 发现面缺关键区域 ${must}`);
+    }
+    try {
+      for (const f of c.run(sub, corpus) ?? []) {
+        const hint = f.hint ?? c.hint;
+        failures.push(`${f.file}:${f.loc} ${c.kind} ${f.msg}${hint ? ` — ${hint}` : ''}`);
+      }
+    } catch (e) {
+      faults.push(`校验器自身故障:${c.id} 执行异常:${e?.message ?? e}`);
+    }
+  }
+  return { checks, failures, faults };
+}
+
+/**
+ * 统一调度判定件自测:同一入口既跑判定,也跑资产自带的自测与复现清单。
+ * 判定面收窄的三条路都被堵:件数棘轮管「件少了」,逐件对齐管「件没自测」,自测退出码管「件坏了」。
+ * 纯函数:不打印、不退出,自测输出只取失败行做成 fault。
+ * @returns {{ran:number, faults:string[]}}
+ */
+export function runSelfTests(checksDir = CHECKS_DIR) {
+  const faults = [];
+  if (!existsSync(checksDir)) {
+    return { ran: 0, faults: [`校验器自身故障:判定件目录不存在:${checksDir}`] };
+  }
+  const entries = checkFilesIn(checksDir);
+  const testFiles = entries.filter((f) => f.endsWith('.test.mjs'));
+  const checkFileNames = entries.filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
+  // 逐件对齐:每个判定件都要有同形的 <名>.test.mjs。只卡「一支都没有」会放过
+  // 「新增一件却没自测」这种更常见的情形。
+  const missingSpecs = checkFileNames.filter((f) => !testFiles.includes(f.replace(/\.mjs$/, '.test.mjs')));
+  if (missingSpecs.length) {
+    faults.push(
+      `校验器自身故障:判定件缺同形自测:${missingSpecs.join(', ')};每件须配 <名>.test.mjs(一正一反夹具)`,
+    );
+  }
+  if (testFiles.length === 0) return { ran: 0, faults };
+  const r = spawnSync(process.execPath, ['--test', ...testFiles.map((f) => join(checksDir, f))], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: selfTestEnv(),
+  });
+  if (r.error) {
+    faults.push(`校验器自身故障:自测无法启动:${r.error.message}`);
+    return { ran: testFiles.length, faults };
+  }
+  if (r.status !== 0) {
+    const failed = String(`${r.stdout ?? ''}${r.stderr ?? ''}`)
+      .split(/\r?\n/)
+      .filter((l) => /^\s*not ok /.test(l))
+      .slice(0, 5)
+      .map((l) => l.trim());
+    faults.push(`校验器自身故障:判定件自测未全过(${testFiles.length} 支);${failed.join(' | ') || '重跑 node --test 看详情'}`);
+  }
+  return { ran: testFiles.length, faults };
+}
+
+async function main() {
+  // 顶层兜底:任何未预期异常都必须落到 faults(退 2),绝不能以「非零退出码」冒充「有违规」。
+  let res;
+  try {
+    const ctx = createContext();
+    res = await runChecks(ctx);
+  } catch (e) {
+    res = { checks: 0, failures: [], faults: [`校验器自身故障:调度异常:${e?.message ?? e}`] };
+  }
+  const { checks, failures, faults } = res;
+  faults.push(...runSelfTests().faults);
+  for (const f of failures) console.log(f);
+  for (const f of faults) console.log(f);
+  // 汇总行必须带 faults:只报 failures 时,校验器自身故障会读成「0 failures」= 全绿。
+  console.log(`${checks} checks, ${failures.length} failures, ${faults.length} faults`);
+  return exitCode({ failures, faults });
+}
+
+/**
+ * 退出码三态:0 = 全绿;1 = 存在违规;2 = 校验器自身故障。
+ * 自身故障优先于违规——门禁坏了比门禁报红更严重,两者不能混成一态。
+ */
+export function exitCode({ failures = [], faults = [] } = {}) {
+  if (faults.length) return 2;
+  return failures.length ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().then((code) => process.exit(code));
+}

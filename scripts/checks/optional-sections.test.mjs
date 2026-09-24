@@ -1,0 +1,67 @@
+// 本仓自加(不在装配模板内):structural 件里那条「可选段配对」的本仓专有判定,自测独立成文件。
+// 双件共居一件(structural)是形态使然——它判的就是文本形态;测试按判定 id 取用,与文件划分无关。
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createContext } from '../validate.mjs';
+import { checks as structural } from './structural.mjs';
+
+function fixture(files) {
+  const root = mkdtempSync(join(tmpdir(), 'validator-optional-'));
+  for (const [rel, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), content);
+  }
+  return root;
+}
+
+function run(root, config = { optionalSectionExempt: [] }) {
+  const check = structural.find((c) => c.id === 'optional-sections');
+  assert.ok(check, '判定件不存在:optional-sections');
+  const ctx = createContext(root, new Set(), config);
+  return check.run(ctx, check.discover(ctx));
+}
+
+const NAME = '多代理执行';
+const open = `<!-- 可选段:${NAME} 开 -->\n`;
+const close = `<!-- 可选段:${NAME} 关闭 -->\n`;
+
+test('optional-sections:成对开关合法,不得报出', () => {
+  assert.deepEqual(run(fixture({ 'templates/a.md': `# a\n${open}正文\n${close}` })), []);
+});
+
+test('optional-sections:开启后未关闭必须报出', () => {
+  const found = run(fixture({ 'templates/a.md': `# a\n${open}正文\n` }));
+  assert.equal(found.length, 1);
+  assert.equal(found[0].loc, 2);
+  assert.match(found[0].msg, /开启后未关闭/);
+});
+
+test('optional-sections:关闭无对应开启必须报出', () => {
+  assert.match(run(fixture({ 'templates/a.md': `# a\n${close}` }))[0].msg, /关闭无对应开启/);
+});
+
+test('optional-sections:交叉嵌套必须报出', () => {
+  const root = fixture({
+    'templates/a.md': `# a\n<!-- 可选段:甲 开 -->\n<!-- 可选段:乙 开 -->\n<!-- 可选段:甲 关闭 -->\n`,
+  });
+  assert.match(run(root)[0].msg, /交叉嵌套/);
+});
+
+test('optional-sections:重复开启必须报出', () => {
+  assert.match(run(fixture({ 'templates/a.md': `# a\n${open}${open}${close}` }))[0].msg, /重复开启/);
+});
+
+test('optional-sections:豁免面内的语法示例不判,范围外不判', () => {
+  const root = fixture({
+    'templates/a.md': `# a\n${open}正文\n`,
+    'templates/SLOTS.md': `# 表\n${open}`,
+    'docs/b.md': `# b\n${open}`,
+  });
+  const found = run(root, { optionalSectionExempt: ['templates/SLOTS.md'] });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].file, 'templates/a.md');
+});

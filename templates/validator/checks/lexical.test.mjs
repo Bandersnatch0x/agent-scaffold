@@ -1,0 +1,75 @@
+// scaffold-stamp: agent-scaffold/templates/validator/checks/lexical.test.mjs@{{template-commit}}
+// 装配指引(填毕删本段):照本件为每个判定件补一支同形自测;不需要本件则整件删除。
+
+/**
+ * 判定件自测:词汇类。双向对抗——禁用词必须报出,允许区间内与豁免面必须不报。
+ * 误报与漏报同罪:误报会被绕过,漏报等于没有这条判定。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createContext } from '../validate.mjs';
+import { checks as lexical } from './lexical.mjs';
+
+function fixture(files) {
+  const root = mkdtempSync(join(tmpdir(), 'validator-lexical-'));
+  for (const [rel, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), content);
+  }
+  return root;
+}
+
+function run(root, config) {
+  const check = lexical.find((c) => c.id === 'forbidden-words');
+  assert.ok(check, '判定件不存在:forbidden-words');
+  const ctx = createContext(root, new Set(), config);
+  return check.run(ctx, check.discover(ctx));
+}
+
+const ROOTS = 'roots.txt';
+const base = { rootsFile: ROOTS, allowPatterns: [], exempt: [], scanPrefixes: ['templates/'] };
+
+test('lexical:命中禁用词根必须报出,并带原文与行号', () => {
+  const root = fixture({ [ROOTS]: 'banned\n', 'templates/a.md': '# 标题\n这里是 banned 词\n' });
+  const found = run(root, base);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].loc, 2);
+  assert.match(found[0].msg, /命中禁用词根「banned」/);
+});
+
+test('lexical:允许区间内的命中放行,区间外的仍报出', () => {
+  const root = fixture({
+    [ROOTS]: 'banned\n',
+    'templates/a.md': '允许 banned.md 出现\n另一行 banned-other\n',
+  });
+  const found = run(root, { ...base, allowPatterns: ['banned\\.md'] });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].loc, 2);
+});
+
+test('lexical:扫描面外不判', () => {
+  const root = fixture({ [ROOTS]: 'banned\n', 'scripts/a.mjs': '// banned\n', 'docs/a.md': 'banned\n' });
+  assert.deepEqual(run(root, base), []);
+});
+
+test('lexical:豁免面与词根表自身不判', () => {
+  const root = fixture({ [ROOTS]: 'banned\n', 'templates/a.md': 'banned\n', 'templates/b.md': 'banned\n' });
+  const found = run(root, { ...base, exempt: ['templates/b.md'] });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].file, 'templates/a.md');
+});
+
+test('lexical:词根表缺失即故障,不静默放行', () => {
+  assert.throws(() => run(fixture({ 'templates/a.md': 'banned\n' }), base), /词根表缺失/);
+});
+
+test('lexical:词根表为空即故障', () => {
+  assert.throws(() => run(fixture({ [ROOTS]: '# 只有注释\n', 'templates/a.md': '# a\n' }), base), /词根表为空/);
+});
+
+test('lexical:非法词根(首尾非字母数字)即故障', () => {
+  assert.throws(() => run(fixture({ [ROOTS]: '-bad-\n', 'templates/a.md': '# a\n' }), base), /非法词根/);
+});
