@@ -1,0 +1,14 @@
+# 工单入口配置。目的有二:
+#   1. 禁空白建票——每张票自带问题陈述的形状,分诊不必先替人补格式;
+#   2. 把来人引导到正确去处——本项目 tracker 只收项目级事项;
+#      个人待办与个人记录留本地个人面(口径见票据惯例的「个人面与项目面」)。
+
+blank_issues_enabled: false
+
+contact_links:
+  - name: 讨论与提问
+    url: https://github.com/Bandersnatch0x/agent-scaffold/discussions
+    about: 开放式讨论与提问走讨论区;议题只收项目级可执行事项。
+  - name: 个人事项该放哪
+    url: https://github.com/Bandersnatch0x/agent-scaffold/blob/main/docs/agents/issue-tracker.md
+    about: 个人待办、临时工作项与个人票据记录留本地个人面,不建议题;口径见票据惯例。

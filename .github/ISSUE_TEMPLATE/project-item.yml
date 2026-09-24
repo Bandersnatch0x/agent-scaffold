@@ -1,0 +1,32 @@
+name: 项目级事项
+description: 项目级、可执行、需要被追踪的事项。个人待办请留本地个人面。
+title: "[事项] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本表单只收**项目级**事项。个人待办、临时工作项与个人票据记录留本地个人面,不要在此建票。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题陈述
+      description: 从使用者视角说清「现在哪里不对 / 缺什么」。不要写成方案。
+      placeholder: 例如:改模板后实例没跟上,门禁对两边都说绿。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收形状
+      description: 什么状态算做完?逐条写可核验的样子(命令、观察到的结果)。
+      placeholder: 例如:门禁新增一条判定;故意改坏时它必报;自测全过。
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充(可选)
+      description: 相关票号、复现线索、已知边界。
+    validations:
+      required: false
