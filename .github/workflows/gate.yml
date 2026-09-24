@@ -1,0 +1,36 @@
+name: gate
+
+# 交付门禁的持续集成执行体。本地纪律之外多一层「会被执行」的保证:
+# 门禁跑绿不再取决于人记得跑。规矩三条(由 ci-hygiene 判定守着):
+#   1. 第三方动作钉全 SHA 并尾随版本注释(下表 SHA 取自真 tag);
+#   2. 顶层 permissions: {} 并在作业级最小授权;
+#   3. 用 pull_request 而非危险触发器。
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: 检出
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 装配运行环境
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+      - name: 交付门禁
+        run: node scripts/validate.mjs
+      - name: 实例自测
+        run: node --test scripts/checks/*.test.mjs
+      - name: 模板自测
+        run: node --test templates/validator/checks/*.test.mjs
+      - name: 装配验收夹具
+        run: node scripts/dogfood.mjs "$(git rev-parse --short HEAD)"

@@ -9,7 +9,7 @@ export const config = {
   // 强制归类:被跟踪的文本文件必须落在某个已声明集合内;新增目录须先立票裁决
   sets: {
     仓根文档: ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md', 'README.md'],
-    代理资产登记表: 'templates/SLOTS.md',
+    模板集登记与规则: ['templates/SLOTS.md', 'templates/AGENTS.md'],
     'agents 资产模板': 'templates/agents/',
     'skill 骨架模板': 'templates/skill/',
     'plugin 骨架模板': 'templates/plugin/',
@@ -17,6 +17,7 @@ export const config = {
     '钩子资产模板': 'templates/hooks/',
     装配技能: 'skills/',
     门禁脚本: 'scripts/',
+    工作流与工单入口: '.github/',
     孵化区: 'incubator/',
     文档: 'docs/',
   },
