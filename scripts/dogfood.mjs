@@ -71,6 +71,9 @@ function assemble(md, { dropMultiAgent = true, dropLocalTickets = true } = {}) {
     out.push(line.replace(/\{\{[a-z0-9-]+\}\}/g, (m) => (m in V ? V[m] : m)));
   }
   t = out.join('\n');
+  // 删段/删指引之后把文件尾归一为**恰好一个换行**:被删的可选段前面常有一个空行,
+  // 不归一就会以两个换行结尾——LF 检出会当场被「文件尾」判定报出,CRLF 恰好掩盖它(CI 首跑即踩)。
+  t = t.replace(/\n+$/, '\n');
   // 无生成器 → 删「生成物勿手改」条
   t = t.split('\n').filter((l) => !l.includes('生成物勿手改')).join('\n');
   return t;
