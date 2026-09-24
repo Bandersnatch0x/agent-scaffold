@@ -1,10 +1,10 @@
 # 毕业衔接清单:骨架 → 成品技能仓
 
-本文档是操作手册,不是装配模板:`{{skill-name}}` 等记号代指被毕业技能的实际值,执行时通替;本文件只存于脚手架仓,不随骨架装配,也不带印章槽。
+本文档是操作手册,不是装配模板。**三个参数及其当前取值**:`{{skills-repo-local}}` = `D:\code_space\.orca-workspaces\agent-skills`、`{{skills-repo-remote}}` = 远端 `Bandersnatch0x/agent-skills`、`{{bucket}}` = 目标桶(现有 `engineering/` `product/` `productivity/`)。`{{skill-name}}` 等记号代指被毕业技能的实际值,执行时通替;本文件只存于脚手架仓,不随骨架装配,也不带印章槽。
 
 适用对象:由本仓 skill 骨架装配、已在出生地打磨成熟的技能。
 落点规则(已裁):骨架落点跟随装配运行目录——在目标项目运行 = `<项目根>/.agents/skills/{{skill-name}}`(项目技能,宿主原生读取);在脚手架仓运行 = `incubator/{{skill-name}}`(孵化技能,本清单的主路径)。
-毕业动作:把技能从出生地迁入成品技能仓(本地 `D:\code_space\Bandersnatch0x-skills`,远端 `Bandersnatch0x/agent-skills`),完成清单登记与双目录链接,并在出生地留痕。
+毕业动作:把技能从出生地迁入成品技能仓(本地 `{{skills-repo-local}}`、远端 `{{skills-repo-remote}}`——**两个路径是参数,不写死**:仓库挪窝只改此处,不改手册其余各行),完成清单登记与双目录链接,并在出生地留痕。
 
 ## 0. 毕业判据(全部满足才动手)
 
@@ -22,7 +22,7 @@
 
 ```bash
 SRC=<出生地技能目录>    # 孵化技能:<脚手架仓>/incubator/{{skill-name}};项目技能:<项目根>/.agents/skills/{{skill-name}}
-DST="D:/code_space/Bandersnatch0x-skills/skills/{{bucket}}/{{skill-name}}"
+DST="{{skills-repo-local}}/skills/{{bucket}}/{{skill-name}}"
 mkdir -p "$DST" && cp -r "$SRC"/. "$DST"/
 ```
 
@@ -31,7 +31,7 @@ mkdir -p "$DST" && cp -r "$SRC"/. "$DST"/
 
 ## 3. 清单登记
 
-编辑 `D:\code_space\Bandersnatch0x-skills\.claude-plugin\plugin.json`,在 `skills` 数组追加显式路径:
+编辑 `{{skills-repo-local}}/.claude-plugin/plugin.json`,在 `skills` 数组追加显式路径:
 
 ```json
 "./skills/{{bucket}}/{{skill-name}}"
@@ -47,7 +47,7 @@ mkdir -p "$DST" && cp -r "$SRC"/. "$DST"/
 链式约定:成品仓目录是真源 → `~/.agents/skills/` 挂 junction 指向仓内目录 → `~/.claude/skills/` 再挂向前者(与现存链接方向一致)。
 
 ```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\{{skill-name}}" -Target "D:\code_space\Bandersnatch0x-skills\skills\{{bucket}}\{{skill-name}}"
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\{{skill-name}}" -Target "{{skills-repo-local}}\skills\{{bucket}}\{{skill-name}}"
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\{{skill-name}}" -Target "$env:USERPROFILE\.agents\skills\{{skill-name}}"
 ```
 
@@ -64,7 +64,7 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\{{skill-name}
 ## 6. 提交与验收
 
 ```bash
-cd D:/code_space/Bandersnatch0x-skills
+cd "{{skills-repo-local}}"
 git add "skills/{{bucket}}/{{skill-name}}" .claude-plugin/plugin.json
 git commit -m "feat: graduate {{skill-name}} from agent-scaffold skeleton"
 git push

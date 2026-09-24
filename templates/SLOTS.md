@@ -29,6 +29,8 @@
 | `{{marketplace-name}}` | marketplace.json | 市场名,常用 `<owner>-skills` 形 | 同技能名正则(本仓约定) |
 | `{{owner-name}}` | marketplace.json owner.name | 维护者署名或账号名 | 非空字符串 |
 | `{{bucket}}` | 毕业清单、可选的分桶式 skills 路径段 | 域桶名(如 engineering);不分桶则省略该路径段 | 同技能名正则 |
+| `{{skills-repo-local}}` | 毕业清单:迁移落点、清单登记、链接目标、提交目录 | 成品技能仓的**本地**工作副本路径 | 无(必答;现状见清单首段) | 目录存在且是 git 工作树 |
+| `{{skills-repo-remote}}` | 毕业清单首段的去向说明 | 成品技能仓的**远端**仓库标识 | 无(必答;现状见清单首段) | 与远端可对上的 `owner/name` |
 | `{{template-commit}}` | 各模板印章行 | 装配时取模板仓 `git rev-parse --short HEAD`;工作区 dirty 时追加 `+dirty`(与开场自报护栏呼应) | `^[0-9a-f]{7,40}(\+dirty)?$` |
 
 ## 命名校验规则(规范原文约束)
