@@ -55,7 +55,9 @@ for (const [name, facts, wantCode, wantAccent, face0, has, wantCol] of cases) {
   const gens = [`${DIR}/gen.mjs`, `${DIR}/gen-board.mjs`];
   const src = gens.map((f) => readFileSync(f, 'utf8'));
   const shared = [src.every((s) => s.includes("from './tokens.mjs'")), src.every((s) => !/const TOKEN\s*=/.test(s))];
-  const outs = [`${DIR}/sample-static-view.html`, `${DIR}/sample-dynamic-view.html`].map((f) => readFileSync(f, 'utf8'));
+  // 样图住在 ../references/(技能布局:运行脚本在 scripts/、样图在 references/)
+  const REF = `${DIR}/../references`;
+  const outs = [`${REF}/sample-static-view.html`, `${REF}/sample-dynamic-view.html`].map((f) => readFileSync(f, 'utf8'));
   const probes = [
     ['两刀都 import tokens.mjs', shared[0]],
     ['两刀都不自带代币定义', shared[1]],
