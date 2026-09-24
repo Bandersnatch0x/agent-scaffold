@@ -17,6 +17,11 @@
  * 本件只有六件事:遍历发现面 → 载入判定件 → 判定件自检 → 调度 → 统一调度判定件自测 → 汇总退出。
  * 判定逻辑一律不进本件,住 checks/ 下各件;每件导出 config 与 checks[]。
  *
+ * 两模式(同一条命令,只差一个旗标):
+ *   默认 = 交付门禁:判定件全部 + 判定件自测全部调度(穷尽面)。
+ *   `--quick` = 快检:只跑判定件,不调度自测——供钩子等秒级场景用。
+ *   两模式共用同一组判定件与同一套退码语义,只是深度不同:「本地快检 / 全量归门禁」的分工线。
+ *
  * 退出码:0 = 全绿;1 = 存在违规;2 = 校验器自身故障(件数低于基线、语料低于下限、发现面断言不成立、
  * 判定件自测未全过)。三态可区分是刻意的:自身故障与违规混成一态,会把「门禁坏了」读成「有违规」。
  *
@@ -204,6 +209,7 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
 
 async function main() {
   // 顶层兜底:任何未预期异常都必须落到 faults(退 2),绝不能以「非零退出码」冒充「有违规」。
+  const quick = process.argv.includes('--quick');
   let res;
   try {
     const ctx = createContext();
@@ -212,9 +218,10 @@ async function main() {
     res = { checks: 0, failures: [], faults: [`校验器自身故障:调度异常:${e?.message ?? e}`] };
   }
   const { checks, failures, faults } = res;
-  faults.push(...runSelfTests().faults);
+  if (!quick) faults.push(...runSelfTests().faults);
   for (const f of failures) console.log(f);
   for (const f of faults) console.log(f);
+  if (quick) console.log('快检模式:已跳过判定件自测调度(交付门禁默认模式才是穷尽面)');
   // 汇总行必须带 faults:只报 failures 时,校验器自身故障会读成「0 failures」= 全绿。
   console.log(`${checks} checks, ${failures.length} failures, ${faults.length} faults`);
   return exitCode({ failures, faults });
