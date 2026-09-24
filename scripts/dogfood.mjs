@@ -170,7 +170,13 @@ for (const f of ['scripts/validate.mjs', 'scripts/checks/structural.mjs', 'scrip
   writeFileSync(p, t);
 }
 const gate = spawnSync(process.execPath, ['scripts/validate.mjs'], { cwd: A, encoding: 'utf8' });
-check('目标仓门禁跑通(结构类三件)', gate.status === 0, `${(gate.stdout || '').trim().split('\n').slice(-1)[0]}`);
+const gateOut = `${gate.stdout ?? ''}${gate.stderr ?? ''}`.trim();
+check('目标仓门禁跑通(结构类三件)', gate.status === 0, gateOut.split('\n').slice(-1)[0]);
+// 红的时候要把违规行原样打出来——只报汇总行的夹具在 CI 上不可诊断(首跑即踩)
+if (gate.status !== 0) {
+  console.log('    目标仓门禁输出:')
+  for (const line of gateOut.split('\n')) console.log(`      ${line}`)
+}
 
 // ── B. 碰撞路径:存量自著文件走合并草案,未批准不落盘 ─────────────────────
 const B = mkdtempSync(join(tmpdir(), 'dogfood-collide-'));
@@ -181,6 +187,7 @@ git(B, ['add', '-A']);
 // 合并草案:以模板为骨,吸收存量条目,并附吸收/未吸收清单(此处不落盘——等批准)
 const absorbed = ['# 目标仓规则', '- 只跑 pnpm,不用 npm', '- 提交信息用中文'];
 const draft = assemble(readFileSync(join(TPL, 'agents/AGENTS.md'), 'utf8')) + `\n## 仓内既有约定(吸收自存量 AGENTS.md)\n\n${absorbed.slice(1).map((l) => `${l}`).join('\n')}\n`;
+mkdirSync(join(REPO, '.scratch'), { recursive: true }); // 干净检出里没有该目录(本地有),不建即 ENOENT
 writeFileSync(join(REPO, '.scratch/dogfood-merge-draft.md'), draft);
 writeFileSync(join(REPO, '.scratch/dogfood-merge-list.md'), `吸收清单:${absorbed.length}/3 条\n未吸收清单:(空)\n`);
 const untouched = readFileSync(join(B, 'AGENTS.md'), 'utf8') === bespoke;
