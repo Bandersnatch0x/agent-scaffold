@@ -1,0 +1,39 @@
+name: triage-labels
+
+# 分诊标签状态机(事件驱动)。口径的唯一权威是票据惯例文档的「来票分诊」节;
+# 本件只是它的执行体:打上某一分诊标签时,自动摘掉与之互斥的分诊标签。
+# 只摘互斥标签,不动语义标签(enhancement / bug 等),也不自动加标签。
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: 摘掉互斥的分诊标签
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          set -uo pipefail
+          drop() {
+            for l in "$@"; do
+              gh issue edit "$REPO#$NUMBER" --remove-label "$l" >/dev/null 2>&1 || true
+            done
+          }
+          case "$LABEL" in
+            ready-for-agent) drop question "help wanted" ;;
+            question)        drop ready-for-agent "help wanted" ;;
+            "help wanted")   drop ready-for-agent question ;;
+            wontfix)         drop ready-for-agent question "help wanted" ;;
+            *)               echo "非分诊标签,不动: $LABEL" ;;
+          esac
+          echo "已按状态机处理: $LABEL"
