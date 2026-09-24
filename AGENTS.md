@@ -9,6 +9,7 @@
 - 票据路由：本仓远端议题一元制；开票、读票、记录、标签与关票按 `docs/agents/issue-tracker.md` 办。
 - 决策落点：设计地图及原票的已确认决议；开工先读术语表 `CONTEXT.md`，新术语确认后即写入。
 - 进入开发任务先读 `docs/agents/dev-workflow.md`；正文使用阶段名与机制名，实际命令只见该文档的绑定表。
+- 子树规则：模板树见 `templates/AGENTS.md`，门禁树见 `scripts/AGENTS.md`（本文件仍是自足正文，子树只写差异）。
 
 ## Agent skills
 
