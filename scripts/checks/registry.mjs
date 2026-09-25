@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/registry.mjs@6cd0ddf
+// scaffold-stamp: agent-scaffold/templates/validator/checks/registry.mjs@046055b
 
 /**
  * 登记类:登记表 ↔ 使用面**双向**一致,且范围内无归属盲区。

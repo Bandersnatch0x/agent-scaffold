@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.mjs@6cd0ddf
+// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.mjs@046055b
 
 /**
  * 归属类:强制归类。每个被跟踪的文本文件必须落在某个已声明集合内。
@@ -23,7 +23,9 @@ export const config = {
   },
 };
 
-const TEXT_EXT = /\.(md|mjs|json|yaml|yml|txt)$/;
+// 语料面含 html:生成物也是产物,产物必须落在某个已声明集合里
+// (实测:一个未跟踪的 .html 落在仓根,先前因为 html 不在语料面而被门禁漏掉)
+const TEXT_EXT = /\.(md|mjs|json|yaml|yml|txt|html)$/;
 const inSet = (f, pattern) => (pattern.endsWith('/') ? f.startsWith(pattern) : f === pattern);
 
 export const checks = [

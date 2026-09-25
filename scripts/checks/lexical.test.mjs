@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/lexical.test.mjs@6cd0ddf
+// scaffold-stamp: agent-scaffold/templates/validator/checks/lexical.test.mjs@046055b
 
 /**
  * 判定件自测:词汇类。双向对抗——禁用词必须报出,允许区间内与豁免面必须不报。
