@@ -53,6 +53,12 @@ test('agents-parity:实例独有的节带自述则不报', () => {
   assert.deepEqual(run({ [TPL]: tpl, [INST]: inst }), []);
 });
 
+test('agents-parity:实例里多出的节若模板可选段内已有,不算无主内容(参数打开时合法)', () => {
+  // 模板的「丙」在可选段内;实例把该段打开了 → 实例多出「## 丙」,但那不是实例独有内容
+  const inst = ['# 标题', '', '## 甲', '', '## 乙', '', '## 丙', '正文', ''].join('\n');
+  assert.deepEqual(run({ [TPL]: tpl, [INST]: inst }), []);
+});
+
 test('agents-parity:实例独有的节无自述必须报出', () => {
   const inst = ['# 标题', '', '## 甲', '', '## 乙', '', '## 无主内容', '内容', ''].join('\n');
   const found = run({ [TPL]: tpl, [INST]: inst });

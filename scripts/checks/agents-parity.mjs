@@ -42,6 +42,11 @@ function headings(lines) {
   return out;
 }
 
+/** 全部节标题,不跳可选段——用于「模板是否出现过这个节」的判定。 */
+function allHeadings(lines) {
+  return lines.filter((l) => H.test(l)).map((l) => ({ title: norm(l) }));
+}
+
 export const checks = [
   {
     id: 'agents-parity',
@@ -73,8 +78,10 @@ export const checks = [
           }
         }
 
-        // 实例独有的节:须就近自述来源,否则是无主内容
-        const tplAll = new Set(headings(ctx.lines(template)).map((h) => h.title));
+        // 实例独有的节:须就近自述来源,否则是无主内容。
+        // 注意基准是「模板**任何位置**出现过的节」——含位于可选段内的节:
+        // 装配参数把某个可选段打开时,实例会合法地多出这一节,那不是无主内容(实测踩到,误报过)。
+        const tplAll = new Set(allHeadings(ctx.lines(template)).map((h) => h.title));
         instHeads.forEach((h, idx) => {
           if (tplAll.has(h.title)) return;
           const end = instHeads[idx + 1]?.line ?? instLines.length;

@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/registry.test.mjs@046055b
+// scaffold-stamp: agent-scaffold/templates/validator/checks/registry.test.mjs@9081221
 
 /**
  * 判定件自测:登记类。重点验**归属取自登记表自身声明的范围**——
