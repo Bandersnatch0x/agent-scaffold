@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scaffold-stamp: agent-scaffold/templates/validator/validate.mjs@046055b
+// scaffold-stamp: agent-scaffold/templates/validator/validate.mjs@9081221
 // 本仓实例:由上述模板装配而来(槽位已按本仓填定);本仓自加的判定另有件,见 scripts/checks/stamp.mjs。
 //
 // 本仓裁剪(对照 templates/validator/SLOTS.md 的裁剪规则):
@@ -193,12 +193,13 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
     return { ran: testFiles.length, faults };
   }
   if (r.status !== 0) {
-    const failed = String(`${r.stdout ?? ''}${r.stderr ?? ''}`)
-      .split(/\r?\n/)
-      .filter((l) => /^\s*not ok /.test(l))
-      .slice(0, 5)
-      .map((l) => l.trim());
-    faults.push(`校验器自身故障:判定件自测未全过(${testFiles.length} 支);${failed.join(' | ') || '重跑 node --test 看详情'}`);
+    const raw = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    // 先找失败用例行;找不到时**把输出的尾巴带出来**——
+    // 非零退出而没有任何 not ok 行,说明失败发生在启动期(如刚被改写的文件读不动),
+    // 只回一句「重跑看详情」等于不留线索(实测两次瞬时故障都栽在这里)。
+    const failed = raw.split(/\r?\n/).filter((l) => /^\s*not ok /.test(l)).slice(0, 5).map((l) => l.trim());
+    const tail = raw.trim().split(/\r?\n/).slice(-5).map((l) => l.trim()).join(' / ');
+    faults.push(`校验器自身故障:判定件自测未全过(${testFiles.length} 支);${failed.join(' | ') || `无失败用例行,输出尾部:${tail || '(空)'}`}`);
   }
   return { ran: testFiles.length, faults };
 }

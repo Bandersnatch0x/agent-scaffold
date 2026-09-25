@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.mjs@046055b
+// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.mjs@9081221
 
 /**
  * 归属类:强制归类。每个被跟踪的文本文件必须落在某个已声明集合内。

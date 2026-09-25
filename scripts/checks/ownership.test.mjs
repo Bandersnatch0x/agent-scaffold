@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.test.mjs@046055b
+// scaffold-stamp: agent-scaffold/templates/validator/checks/ownership.test.mjs@9081221
 
 /**
  * 判定件自测:归属类(强制归类)。双向对抗——未归类必须报出,已归类必须不报。
