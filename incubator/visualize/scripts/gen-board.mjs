@@ -4,6 +4,15 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { argv } from 'node:process';
 import { TOKEN, GRID, cssVars, BASE_CSS, commonProbes } from './tokens.mjs';
 
+// 未知旗标与 --help 先处理:未知旗标一律**拒绝执行**——照跑会落出意外产物
+// (实测:某个会话探 --help,因不识别而落到默认输出,在仓根落下一个未跟踪的 .html)
+const KNOWN = new Set(["--help"]);
+const badFlags = argv.slice(2).filter((a) => a.startsWith('--') && !KNOWN.has(a));
+if (badFlags.length || argv.includes('--help')) {
+  const usage = "用法:node gen-board.mjs <票况快照> [<输出路径>]";
+  if (badFlags.length) { console.error('未知旗标:' + badFlags.join(' ')); console.error(usage); process.exit(2); }
+  console.log(usage); process.exit(0);
+}
 // ── §1 参数契约 ────────────────────────────────────────────────────────────
 const POS = argv.slice(2).filter((a) => !a.startsWith('--'));
 const SRC = POS[0] ?? 'census.json';   // 取数段的产物;缺失即按拒绝路径退 2(先跑取数段)

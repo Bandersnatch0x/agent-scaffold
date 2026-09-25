@@ -5,6 +5,15 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { argv } from 'node:process';
 import { cssVars, BASE_CSS, commonProbes } from './tokens.mjs';
 
+// 未知旗标与 --help 先处理:未知旗标一律**拒绝执行**——照跑会落出意外产物
+// (实测:某个会话探 --help,因不识别而落到默认输出,在仓根落下一个未跟踪的 .html)
+const KNOWN = new Set(["--src", "--check", "--help"]);
+const badFlags = argv.slice(2).filter((a) => a.startsWith('--') && !KNOWN.has(a));
+if (badFlags.length || argv.includes('--help')) {
+  const usage = "用法:node gen.mjs [--src <工作流文档>] [<输出路径>] [--check]";
+  if (badFlags.length) { console.error('未知旗标:' + badFlags.join(' ')); console.error(usage); process.exit(2); }
+  console.log(usage); process.exit(0);
+}
 // ── §1 参数契约 ────────────────────────────────────────────────────────────
 // 用法:node gen.mjs [--src <工作流文档>] [<输出路径>] [--check]
 //   --src 与位置参数等价(保留位置参数是为了兼容原型既有调用);

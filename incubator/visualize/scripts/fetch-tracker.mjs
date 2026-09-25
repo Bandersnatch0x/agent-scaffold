@@ -6,6 +6,15 @@ import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { argv } from 'node:process';
 
+// 未知旗标与 --help 先处理:未知旗标一律**拒绝执行**——照跑会落出意外产物
+// (实测:某个会话探 --help,因不识别而落到默认输出,在仓根落下一个未跟踪的 .html)
+const KNOWN = new Set(["--repo", "--map", "--out", "--help"]);
+const badFlags = argv.slice(2).filter((a) => a.startsWith('--') && !KNOWN.has(a));
+if (badFlags.length || argv.includes('--help')) {
+  const usage = "用法:node fetch-tracker.mjs [--repo <owner/name>] [--map <票号>] [--out <路径>]";
+  if (badFlags.length) { console.error('未知旗标:' + badFlags.join(' ')); console.error(usage); process.exit(2); }
+  console.log(usage); process.exit(0);
+}
 const flag = (name, dflt) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : dflt;

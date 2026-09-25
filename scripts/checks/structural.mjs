@@ -1,4 +1,4 @@
-// scaffold-stamp: agent-scaffold/templates/validator/checks/structural.mjs@6cd0ddf
+// scaffold-stamp: agent-scaffold/templates/validator/checks/structural.mjs@046055b
 
 /**
  * 结构类:只判文本形态,不判内容对错。纯机械,无仓别假设。
