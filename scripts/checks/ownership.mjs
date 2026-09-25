@@ -18,6 +18,7 @@ export const config = {
     装配技能: 'skills/',
     门禁脚本: 'scripts/',
     工作流与工单入口: '.github/',
+    本地面件: ['.claude/settings.local.json', '.claude/guard-command'],
     孵化区: 'incubator/',
     文档: 'docs/',
   },

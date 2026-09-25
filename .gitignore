@@ -1,3 +1,6 @@
 .scratch/
 # 本地面:个人开发过程产物(spec / plan / research / 工作票据),永不提交
 .agents/
+# 本地面:宿主个人档与守卫钩子(个人归属,永不提交)
+.claude/settings.local.json
+.claude/guard-command
