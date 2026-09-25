@@ -202,7 +202,7 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
     // 非零退出而没有任何 not ok 行,说明失败发生在启动期(如刚被改写的文件读不动),
     // 只回一句「重跑看详情」等于不留线索(实测两次瞬时故障都栽在这里)。
     const failed = raw.split(/\r?\n/).filter((l) => /^\s*not ok /.test(l)).slice(0, 5).map((l) => l.trim());
-    const tail = raw.trim().split(/\r?\n/).slice(-3).map((l) => l.trim()).join(' / ');
+    const tail = raw.trim().split(/\r?\n/).slice(-5).map((l) => l.trim()).join(' / ');
     faults.push(`校验器自身故障:判定件自测未全过(${testFiles.length} 支);${failed.join(' | ') || `无失败用例行,输出尾部:${tail || '(空)'}`}`);
   }
   return { ran: testFiles.length, faults };

@@ -74,6 +74,7 @@ export const checks = [{
 ## 零依赖约束
 
 - 仅 node 内建(`node:fs` / `node:path` / `node:url`),无第三方依赖,无构建步骤。
+- **须在真 node 下跑**:判定件自测由调度壳按 `process.execPath` 拉起;在别的运行时(如 bun)下跑门禁,自测调度会失败并**按自身故障退 2**——这是刻意的(宁可报故障也不静默少判),诊断行会带出运行时的名字。
 - 自测用 node 内置 `node:test`(rung 2:标准库够用即用),跑法 `node --test scripts/checks/*.test.mjs`;
   须给**文件通配**而非目录(`node --test scripts/checks/` 在 Node 24 / Windows 上把目录当模块解析并报 `MODULE_NOT_FOUND`——原型首跑即踩);
   文件名须为 `*.test.mjs`,通配写法在 bash 与 PowerShell 下都成立(bash 交给 shell 展开,PowerShell 原样传给 node 自己展开)。
