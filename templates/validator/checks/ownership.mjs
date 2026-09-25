@@ -12,7 +12,9 @@ export const config = {
   sets: {},
 };
 
-const TEXT_EXT = /\.(md|mjs|json|yaml|yml|txt)$/;
+// 语料面含 html:生成物也是产物,产物必须落在某个已声明集合里
+// (实测:一个未跟踪的 .html 落在仓根,先前因为 html 不在语料面而被门禁漏掉)
+const TEXT_EXT = /\.(md|mjs|json|yaml|yml|txt|html)$/;
 const inSet = (f, pattern) => (pattern.endsWith('/') ? f.startsWith(pattern) : f === pattern);
 
 export const checks = [
