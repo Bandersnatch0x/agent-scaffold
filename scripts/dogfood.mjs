@@ -160,11 +160,14 @@ check('技能入口锚点就位', /## Agent skills/.test(agentsTxt));
 const viewGen = readdirSync(join(REPO, 'incubator'))
   .map((d) => join(REPO, 'incubator', d, 'scripts', 'gen.mjs'))
   .find((p) => existsSync(p));
-check('孵化区里找得到工作流视图生成器', Boolean(viewGen), viewGen ?? '未找到 incubator/*/scripts/gen.mjs');
-const view = viewGen
-  ? spawnSync(process.execPath, [viewGen, '--src', join(docDir, 'dev-workflow.md'), join(A, 'view.html'), '--check'], { encoding: 'utf8' })
-  : { status: 1, stdout: '', stderr: '' };
-check('装配过的仓能产出工作流视图(只校验)', view.status === 0, `exit=${view.status}`);
+if (viewGen) {
+  const view = spawnSync(process.execPath, [viewGen, '--src', join(docDir, 'dev-workflow.md'), join(A, 'view.html'), '--check'], { encoding: 'utf8' });
+  check('装配过的仓能产出工作流视图(只校验)', view.status === 0, `exit=${view.status}`);
+} else {
+  // 生成器已毕业出仓(见毕业票 01):本仓不再持有它,故这条降级为跳过而不是失败。
+  // 若哪天孵化区又长出生成器,上面的分支会自动接回测定。
+  console.log('跳过 装配过的仓能产出工作流视图:生成器已毕业出仓(现居成品技能仓 skills/engineering/visualize)');
+}
 
 // 判据:校验器装配(裁剪为结构类)并跑通
 mkdirSync(join(A, 'scripts/checks'), { recursive: true });
