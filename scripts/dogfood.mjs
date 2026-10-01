@@ -14,9 +14,14 @@ import { fileURLToPath } from 'node:url';
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));        // scripts/ 的上一级 = 本仓
 const SHA = process.argv[2];
 if (!SHA) throw new Error('用法: node dogfood.mjs <模板短SHA>');
+// 运行时探测:本件要拉起子进程跑门禁(process.execPath),在 bun 下会把结果读歪。
+if (process.versions?.bun) throw new Error('本件须以真 node 运行(检测到 process.versions.bun);它拉起的门禁子进程不会跑对');
 const TPL = join(REPO, 'templates');
 // 宿主配置目录名是**环境事实**,从模板目录读出来——本件不写它的字面量(写了就是产品内容里的外部名)。
-const HOST_DIR = readdirSync(join(TPL, 'hooks/host'))[0];
+// 宿主目录取法:排序后断言**恰有一个**——取 [0] 在多宿主模板下会静默选错对象(readdir 顺序不保证)。
+const HOST_DIRS = readdirSync(join(TPL, 'hooks/host')).sort();
+if (HOST_DIRS.length !== 1) throw new Error(`模板的宿主配置目录应恰有一个,实得 ${HOST_DIRS.length} 个:${HOST_DIRS.join(', ')}`);
+const HOST_DIR = HOST_DIRS[0];
 const RESULTS = [];
 const check = (name, ok, detail = '') => {
   RESULTS.push({ name, ok, detail });

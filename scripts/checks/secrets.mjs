@@ -34,7 +34,8 @@ export const checks = [
     kind: 'lexical',
     hint: '把真值挪出仓(环境变量或本地面配置);确属示例则在值里写明 example / placeholder',
     floor: 5,
-    discover: (ctx) => ctx.files(/\.(md|mjs|json|ya?ml|txt|sh|ts|js)$/),
+    // 扫描面含 html:ownership 已把 html 当产物面(生成物也是产物),密钥判定不该比它窄
+    discover: (ctx) => ctx.files(/\.(md|mjs|json|ya?ml|txt|sh|ts|js|html)$/),
     run(ctx, corpus) {
       const out = [];
       for (const f of corpus) {
