@@ -11,7 +11,9 @@ export const config = {
 };
 
 const SHA_RE = /^[0-9a-f]{40}$/;
-const VERSION_COMMENT_RE = /#\s*v?\d/;
+// 要求注释里真像版本号(带点的数字),否则散文也会被当成版本注释:
+// 宽到 `# 3 reasons` 这种都会通过,等于这条判定白设。
+const VERSION_COMMENT_RE = /#\s*v?\d+(?:\.\d+)+/;
 
 export const checks = [
   {

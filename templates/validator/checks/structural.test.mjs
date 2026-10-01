@@ -47,6 +47,11 @@ test('tail-newline:多尾换行必须报出', () => {
   const root = fixture({ 'double.md': '# x\n\n' });
   assert.equal(run('tail-newline', root).length, 1);
 });
+test('tail-newline:CRLF 检出下的多尾换行同样必须报出', () => {
+  // 旧写法只在 LF 上判 '\n\n':CRLF 检出以 \r\n\r\n 结尾 → 整类漏报
+  const root = fixture({ 'crlf.md': '# x\r\n\r\n' });
+  assert.equal(run('tail-newline', root).length, 1);
+});
 
 test('json-parse:坏 JSON 报出并带行号,好 JSON 不报', () => {
   const root = fixture({ 'bad.json': '{\n  "a": 1,\n}\n', 'good.json': '{"a": 1}\n' });
