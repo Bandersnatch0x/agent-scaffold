@@ -6,11 +6,22 @@
 #      文件名**不带扩展名**是本件的形态要求(Windows 宿主会对 .sh 自动前置解释器)。
 #   2. {{guard-patterns}} 换成逐条确认后的命令形态清单(shell case 的 `|` 分支串)。
 #   3. 命中即拦:退出 2 + stderr 文案;本件只拦不改写,不代用户执行任何命令。
-#   4. 喂 JSON 冒烟(装配即验):
+#   4. 喂 JSON 冒烟(装配即验),对**两种形态**都要拦:
 #        echo '{"tool_input":{"command":"git push --force"}}' | .claude/guard-command
-#      期望:退出 2,stderr 打印拦截文案。
+#        echo '{"tool_input":{"command":"echo \"x\" && git reset --hard"}}' | .claude/guard-command
+#      两条均期望:退出 2,stderr 打印拦截文案。
+#      为什么两条:命令里出现**JSON 转义的引号**是日常写法;只测裸形态会漏掉这一整类。
 
-cmd=$(sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+# 取命令文本:宿主喂的是 JSON,故**优先用真 JSON 解析**。
+# 历史教训:曾用 `sed -n 's/.*"command":"\([^"]*\)".*/\1/p'` 抽字段——命令里出现 JSON 转义的 \"
+# 时抽取在该处**截断**(如 `echo "x" && git reset --hard` → 只抽到 `echo \`),危险命令漏过。
+# 无 node 时退化为**整段匹配**:宁可误拦(文案已写「请用户手动运行」),不可漏拦。
+payload=$(cat)
+if command -v node >/dev/null 2>&1; then
+  cmd=$(printf '%s' "$payload" | node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{const j=JSON.parse(s);const c=j&&j.tool_input&&j.tool_input.command;process.stdout.write(typeof c==="string"?c:"")}catch{process.stdout.write(s)}})')
+else
+  cmd="$payload"
+fi
 
 case "$cmd" in
   {{guard-patterns}})

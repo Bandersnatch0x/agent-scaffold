@@ -3,7 +3,20 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+
+// 自测夹具建在系统 Temp 下,进程退出时统一清理——否则每跑一次自测就留一批目录,
+// 积少成多会拖慢全盘扫描(实测数天内堆到数十万)。
+const FIXTURES = new Set();
+// 影子包一层:调用点一字不改,凡经此建的夹具目录都登记在案。
+const mkdtempSync = (prefix) => {
+  const dir = mkdtempRaw(prefix);
+  FIXTURES.add(dir);
+  return dir;
+};
+process.once('exit', () => {
+  for (const dir of FIXTURES) rmSync(dir, { recursive: true, force: true });
+});
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createContext } from '../validate.mjs';
@@ -72,6 +85,18 @@ test('ci-hygiene:危险触发器无豁免注释必须报出,带豁免注释则�
   const bad = good.replace('on:\n  push:', 'on:\n  pull_request_target:');
   assert.ok(run(fixture({ [WF]: bad })).some((f) => /危险触发器 pull_request_target/.test(f.msg)));
   const ok = bad.replace('  pull_request_target:', '  # ci-hygiene: allow dangerous-trigger - 触发面不检出不可信代码\n  pull_request_target:');
+  assert.deepEqual(run(fixture({ [WF]: ok })), []);
+});
+
+test('ci-hygiene:内联列表写法 on: [t] 的危险触发器必须报出,带豁免则不报', () => {
+  // 内联列表是第三种写法,曾整类漏过:只认 t: 与 - t 时,写成 on: [pull_request_target] 检出为假。
+  const bad = good.replace('on:\n  push:', 'on: [push, pull_request_target]');
+  assert.ok(run(fixture({ [WF]: bad })).some((f) => /危险触发器 pull_request_target/.test(f.msg)));
+  // 豁免注释放上一行:内联行须以 ] 收尾才能被解析,行内加注释会破坏该写法。
+  const ok = good.replace(
+    'on:\n  push:',
+    '# ci-hygiene: allow dangerous-trigger - 触发面不检出不可信代码\non: [push, pull_request_target]',
+  );
   assert.deepEqual(run(fixture({ [WF]: ok })), []);
 });
 

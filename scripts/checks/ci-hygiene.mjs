@@ -52,8 +52,17 @@ export const checks = [
         // 三、危险触发器:用了就必须带豁免注释,把「我知道自己在做什么」写下来
         lines.forEach((line, i) => {
           if (line.trim().startsWith('#')) return;
+          // 三种写法都要抓:`t:`、`- t`,以及**内联列表** `on: [a, b]`——
+          // 只认前两种时,把危险触发器写成内联列表就整类漏过(实测:on: [pull_request_target] 检出为假)。
+          const inlineList = /^\s*on:\s*\[(.*)\]\s*$/.exec(line)?.[1];
+          const inlineItems = inlineList
+            ? inlineList.split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+            : [];
           for (const t of config.dangerousTriggers) {
-            const hit = new RegExp(`^\\s*${t}:`).test(line) || new RegExp(`^\\s*-\\s*${t}\\b`).test(line);
+            const hit =
+              new RegExp(`^\\s*${t}:`).test(line) ||
+              new RegExp(`^\\s*-\\s*${t}\\b`).test(line) ||
+              inlineItems.includes(t);
             if (!hit) continue;
             const near = `${lines[i - 1] ?? ''} ${line}`;
             if (!near.includes(config.exemption)) {

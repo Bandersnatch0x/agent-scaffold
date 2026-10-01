@@ -182,6 +182,12 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
       `校验器自身故障:判定件缺同形自测:${missingSpecs.join(', ')};每件须配 <名>.test.mjs(一正一反夹具)`,
     );
   }
+  // 运行时探测:自测用 process.execPath 拉起,非 node 运行时(如 bun)跑不起来,
+  // 表现为「自测未过」——把「跑不起来」读成「自测失败」会把人引到错处,故显式报出。
+  if (process.versions?.bun) {
+    faults.push('校验器自身故障:当前运行时不是 node(检测到 process.versions.bun);自测须以真 node 运行,否则「跑不起来」会被读成「自测未过」');
+    return { ran: 0, faults };
+  }
   if (testFiles.length === 0) return { ran: 0, faults };
   const r = spawnSync(process.execPath, ['--test', ...testFiles.map((f) => join(checksDir, f))], {
     cwd: ROOT,
