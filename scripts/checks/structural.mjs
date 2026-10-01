@@ -31,8 +31,10 @@ export const checks = [
       for (const f of corpus) {
         const raw = ctx.text(f);
         if (raw.length === 0) continue; // 空文件不判尾
-        if (!raw.endsWith('\n')) out.push({ file: f, loc: 'EOF', msg: '文件不以换行结尾' });
-        else if (raw.endsWith('\n\n')) out.push({ file: f, loc: 'EOF', msg: '文件以多个换行结尾' });
+        // 行尾归一后再判「多换行」:CRLF 检出下 \r\n\r\n 不以 '\n\n' 结尾,旧写法会整类漏报。
+        const tail = raw.replace(/\r\n/g, '\n');
+        if (!tail.endsWith('\n')) out.push({ file: f, loc: 'EOF', msg: '文件不以换行结尾' });
+        else if (tail.endsWith('\n\n')) out.push({ file: f, loc: 'EOF', msg: '文件以多个换行结尾' });
       }
       return out;
     },

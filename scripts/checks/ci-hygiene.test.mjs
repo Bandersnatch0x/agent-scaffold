@@ -76,6 +76,15 @@ test('ci-hygiene:钉了 SHA 但缺版本注释必须报出', () => {
   assert.match(found[0].msg, /缺版本注释/);
 });
 
+test('ci-hygiene:注释不像版本号(散文)必须报出', () => {
+  // 旧正则 /#\s*v?\d/ 宽到 `# 3 reasons` 都算通过,这条判定形同虚设
+  const bad = good.replace(`actions/checkout@${OK_SHA} # v7.0.1`, `actions/checkout@${OK_SHA} # 3 reasons`);
+  const found = run(fixture({ [WF]: bad }));
+  assert.ok(found.some((f) => /缺版本注释/.test(f.msg)), '散文注释应被判缺版本注释');
+  const ok = fixture({ [WF]: good.replace(`actions/checkout@${OK_SHA} # v7.0.1`, `actions/checkout@${OK_SHA} # v7.0.1 pinned`) });
+  assert.deepEqual(run(ok), []);
+});
+
 test('ci-hygiene:缺顶层 permissions 必须报出', () => {
   const bad = good.replace('permissions: {}\n\n', '');
   assert.ok(run(fixture({ [WF]: bad })).some((f) => /未在顶层声明 permissions/.test(f.msg)));
