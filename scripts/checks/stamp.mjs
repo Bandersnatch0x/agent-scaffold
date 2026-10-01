@@ -13,6 +13,8 @@ export const config = {
     'templates/agents/domain.md',
     'templates/skill/SKILL.md',
     'templates/skill/SKILL.command.md',
+    'templates/skill/SKILL.verification.md',
+    'templates/skill/SKILL.review.md',
     'templates/validator/',
     'templates/hooks/',
   ],
@@ -30,7 +32,7 @@ export const config = {
     'templates/hooks/SLOTS.md',
     'templates/hooks/host/.claude/hooks.fragment.json',
   ],
-};;
+};
 
 /**
  * 一条判定两件事:未归入印章面/豁免面即报;归入者其印章行须与自身路径一致。
