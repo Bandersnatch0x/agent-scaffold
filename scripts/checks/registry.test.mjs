@@ -6,7 +6,20 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+
+// 自测夹具建在系统 Temp 下,进程退出时统一清理——否则每跑一次自测就留一批目录,
+// 积少成多会拖慢全盘扫描(实测数天内堆到数十万)。
+const FIXTURES = new Set();
+// 影子包一层:调用点一字不改,凡经此建的夹具目录都登记在案。
+const mkdtempSync = (prefix) => {
+  const dir = mkdtempRaw(prefix);
+  FIXTURES.add(dir);
+  return dir;
+};
+process.once('exit', () => {
+  for (const dir of FIXTURES) rmSync(dir, { recursive: true, force: true });
+});
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createContext } from '../validate.mjs';
