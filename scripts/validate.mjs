@@ -188,12 +188,23 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
     faults.push('校验器自身故障:当前运行时不是 node(检测到 process.versions.bun);自测须以真 node 运行,否则「跑不起来」会被读成「自测未过」');
     return { ran: 0, faults };
   }
+  // 无自测可跑时**不得**裸起 node --test:零文件参数会让 node 按默认发现面在 cwd 下自扫全仓测试文件,
+  // 子门禁借此重新触发本函数,变成无界递归(20 核机上逐级扇出上千进程,实测拖崩桌面)。
   if (testFiles.length === 0) return { ran: 0, faults };
-  const r = spawnSync(process.execPath, ['--test', ...testFiles.map((f) => join(checksDir, f))], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    env: selfTestEnv(),
-  });
+  // 并发上限:自测是嵌套的——gate、judgment-power 的自测会各自再拉起子门禁,子门禁又跑自己的
+  // --test,并发数在每一级乘一遍。裸跑(默认并发=核数)时 20 核机上逐级扇出成上千 node 进程,
+  // 实测拖崩桌面(无界递归那条已另修,见上)。取 4:同层至多 4 支自测并跑,嵌套后峰值仍远低于核数;
+  // 调大前先想清楚它是乘上去的。
+  const SELF_TEST_CONCURRENCY = 4;
+  const r = spawnSync(
+    process.execPath,
+    ['--test', `--test-concurrency=${SELF_TEST_CONCURRENCY}`, ...testFiles.map((f) => join(checksDir, f))],
+    {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: selfTestEnv(),
+    },
+  );
   if (r.error) {
     faults.push(`校验器自身故障:自测无法启动:${r.error.message}`);
     return { ran: testFiles.length, faults };
