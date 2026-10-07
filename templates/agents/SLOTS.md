@@ -22,6 +22,7 @@
 | `templates/agents/execution.md` | `{{agents-doc-dir}}/execution.md`(默认 `docs/agents/`;操作配方与运行契约,不安装或启动执行器) |
 | `templates/agents/issue-tracker.md` | `{{agents-doc-dir}}/issue-tracker.md`(默认 `docs/agents/`) |
 | `templates/agents/domain.md` | `{{agents-doc-dir}}/domain.md`(默认 `docs/agents/`;槽位复用 `{{glossary-landing}}` `{{decision-landing}}` `{{template-commit}}`,不新增) |
+| `templates/agents/workflow-entry.md` | `{{workflow-entry}}`；本地面,只在原版执行包启用时装配,不提交 |
 | `templates/agents/SLOTS.md` | 不装配(登记表) |
 
 ## 装配参数(非槽位,先于填槽问定)
@@ -29,13 +30,16 @@
 | 参数 | 默认 | 作用 |
 | --- | --- | --- |
 | 语言 | 中文 | 全套装配件正文语言;机器面(frontmatter、字段名)保持英文;同步 AGENTS.md「工作语言」条 |
+| 原版执行包 | 开 | 自动安装固定版本原版及本地项目入口；用户明确不装时跳过,规则文档保留手工回退。安装不等于启动服务 |
 | 多代理执行 | 自动判定 | 明确要求优先;否则同时具备宿主委派能力与任务授权才开。开 = 保留 dev-workflow.md 可选段与 issue-tracker.md 指针行;关 = 两处连同标记整段删除。不得为保留段落伪造宿主能力 |
 
 装配收尾另有一项**跨件动作**:确认 `{{local-process-dir}}` 已入目标仓忽略规则;未入则合倨式补一条(不覆写既有内容),计入逐文件 diff 批准,并在装配报告里单列。
 
 ## 装配行为
 
-- agents 装配包含操作配方,其全部任务分支均随件分发,按触发条件读取；不把文档装配当作运行器安装或后台启用。
+- agents 装配默认包含原版执行包与本地项目入口,操作细则在装配技能的执行包装配说明。来源、固定版本与入口名从模板源 README 的署名记录读取,不从未提交的本机安装反推默认。
+- 包、入口和发现方式均就绪后才完成默认装配；明确不装时只装基础规则。项目面文件须 tracked 且 clean,本地包与入口按回执及内容验证,不要求跟踪。
+- 原版留在本地面并保留许可证,不纳入产品模板语料、不重写或填槽；本仓生成的入口仍须清槽与盖章。首次安装、零动作复跑、冲突、部分安装和离线失败分别验收。
 - 默认自主规则与存量人工硬门有冲突时,逐文件列出冲突和替换条款；未批准不落盘。批准治理规则不同时授权任意合并、部署或服务启动。
 - 新件与工作流入口必须同时装配；操作配方中的临时/本地过程落点复用既有槽。正文只引用机制与字段,真实命令沿用工作流绑定表。
 - 印章、槽位清理与文件尾规范同既有件；新件也进入模板/实例节结构检查与装配链验证。
@@ -58,6 +62,12 @@
 | 命令绑定表:`{{cmd-routing}}` `{{cmd-wayfinding}}` `{{cmd-grilling}}` `{{cmd-spec}}` `{{cmd-tickets}}` `{{cmd-implement}}` `{{cmd-review}}` `{{cmd-nudge}}` `{{cmd-debate}}` | dev-workflow.md 依赖段 | 问答(列用户环境实际命令) | 手动 | 命令在用户环境存在,或值为「手动」 |
 | triage 标签映射列:`{{triage-label-pending}}` `{{triage-label-info}}` `{{triage-label-agent}}` `{{triage-label-human}}` `{{triage-label-skip}}` | issue-tracker.md 分诊表 | 扫描后端现有标签 + 问答 | 角色名直译为后端标签名 | 标签在后端存在或装配时创建 |
 | 本地票格式可选段开关 | issue-tracker.md 可选段(段内不留槽) | 由 tracker 路由推导:含本地票 → 装,否则整段删 | 装 | 与 tracker 路由一致 |
+| 执行入口:`{{workflow-entry}}` | AGENTS.md、本表落点 | 由 `{{local-process-dir}}` 与来源 entryName 推导 | `{{local-process-dir}}skills/<entryName>/SKILL.md` | 相对项目路径,与本地面槽同前缀；关闭时仅作显式回退条件 |
+| 入口名:`{{workflow-entry-name}}` | workflow-entry.md frontmatter | 读取来源 entryName | 来源记录值 | 与入口目录名一致 |
+| 包落点:`{{workflow-package-dir}}` | workflow-entry.md | 由 `{{local-process-dir}}` 与来源 package 推导,已装时核验实际位置 | `{{local-process-dir}}<package>` | 解析后不越出目标项目,不覆盖外来目录 |
+| 原版路由:`{{workflow-router}}` | workflow-entry.md | 实际包目录加来源 router | 来源记录值 | 启用时是包内实际存在的文件 |
+
+执行包派生值不增加人工必答项；关闭执行包时仍填写入口路径供回退说明,其余派生值仅用于未装配的本地入口模板。
 
 ## 印章槽
 

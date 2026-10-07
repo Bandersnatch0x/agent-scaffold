@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the working-rules documents with repository-specific slot values, /setup validator installs the mechanical validator and its delivery gate, /setup hooks installs the project-plane and local-plane hooks, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions, adding a mechanical gate or commit guards, or starting a new skill or plugin from the templates.
+description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the working-rules documents with repository-specific slot values and the pinned repo-local workflow pack by default, /setup validator installs the mechanical validator and its delivery gate, /setup hooks installs the project-plane and local-plane hooks, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions, adding a mechanical gate or commit guards, or starting a new skill or plugin from the templates.
 disable-model-invocation: true
 argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 ---
@@ -11,7 +11,7 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 | 子命令 | 装什么 |
 | --- | --- |
-| `/setup agents` | 代理规则件:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md`、`issue-tracker.md`、`domain.md` 与 `execution.md` |
+| `/setup agents` | 代理规则件:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md`、`issue-tracker.md`、`domain.md` 与 `execution.md`；默认安装原版执行包及项目入口,二者属于本地面 |
 | `/setup skill <name>` | skill 骨架(单技能目录) |
 | `/setup plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
 | `/setup validator` | 机械校验器:调度壳 + 判定件(按登记表裁剪规则逐件装配,兼作目标仓交付门禁) |
@@ -21,7 +21,7 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 ## 通用开场(任何子命令先做)
 
-1. **定位模板源**:固定 clone 路径 `D:\code_space\agent-scaffold`,直读其工作区文件。路径不存在 → 快速失败,提示用户先把模板仓 clone 到该路径;**不做网络拉取**。
+1. **定位模板源**:固定 clone 路径 `D:\code_space\agent-scaffold`,直读其工作区文件。路径不存在 → 快速失败,提示用户先把模板仓 clone 到该路径;**不替用户网络拉取模板仓**；执行包的受控获取另按下文流程。
 2. **取源状态**(对模板源执行):
 
    ```bash
@@ -49,7 +49,7 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 ### 2. 存量盘点与前置门
 
-对登记表全部落点逐一检查,先过门、再分流:
+对登记表的项目面落点逐一检查,先过门、再分流。本地执行包和入口不要求被 git 跟踪,改按 [执行包装配说明](references/workflow-install.md) 的归属、完整性和差异规则处理:
 
 - **前置门**:凡落点已有文件,必须同时满足 git tracked 且 clean:
 
@@ -68,11 +68,13 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
   - 有文件且无印章(用户自著)→ **合并草案**路径(第 6 步)。
   - **薄引用特例**(仓根 `CLAUDE.md`):存量有效内容仅一行 `@AGENTS.md`(± 印章行,忽略空行)= 等价薄引用,视为已装配,缺印章时仅补盖印章;存量带实质内容 = 其内容并入 `AGENTS.md` 的合并草案,且把该文件本身改写为薄引用也是一次改动,须经它自己的 diff 批准。
 
-全部登记件「已最新」→ 报告后收工,零动作。
+基础规则件全部「已最新」时仍须完成执行包检查；只有文档与所选执行包都就绪才报告零动作。
 
 ### 3. 定装配参数
 
-先于填槽确定(调用词已给则沿用):**语言**(沿用项目偏好,无则中文)与**多代理执行**(按宿主能力与任务授权判断,不具备则关);事实可查就查,只对授权缺口询问。两参数的作用面见登记表「装配参数」。多代理执行是一个开关联动两处可选段(`dev-workflow.md` 与 `issue-tracker.md` 各一处),取值后两处必须一致处理。
+先于填槽确定(调用词已给则沿用):**语言**(沿用项目偏好,无则中文)、**多代理执行**(按宿主能力与任务授权判断,不具备则关)、**原版执行包**(默认开,仅用户明确不装时关闭);事实可查就查,只对授权缺口询问。两参数的作用面见登记表「装配参数」。多代理执行是一个开关联动两处可选段(`dev-workflow.md` 与 `issue-tracker.md` 各一处),取值后两处必须一致处理。
+
+执行包来源从模板源 README 的署名来源记录读取,固定提交与入口信息由它推导。按 [执行包装配说明](references/workflow-install.md) 做只读盘点和准备,把本地包、入口与忽略规则的动作并入本轮差异提案；准备失败先报告,不写出声称包已就绪的文档。
 
 ### 4. 反向提炼目标仓
 
@@ -80,7 +82,7 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 - 门禁命令:构建 / 测试 / 检查脚本与持续集成配置;
 - 产物目录:既有临时 / 持久产物目录约定(有约定则采既有,登记表默认值仅兜底);
-- 本地面落点:既有「已被忽略的个人目录」约定(扫忽视规则与既有本地目录);无约定则用登记表默认值;
+- 本地面落点:既有「已被忽略的个人目录」约定(扫忽视规则与既有本地目录);无约定则用登记表默认值;默认目录若已有项目面资产,不得把整目录转为忽略；选择独立个人子目录并列入提案。
 - tracker 现状:有无票据后端、本地票目录、既有标签;
 - 文档布局:有无代理文档目录、可充当权威文档的既有文档。
 
@@ -98,7 +100,9 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 ### 7. 写入与盖章
 
-对每件新装或已批准的文件:
+若执行包启用,先按已批准方案完成包、技能发现入口与项目入口的安装和验证,再写项目面规则。包未就绪时不将整次装配标成功；明确不装时跳过本地入口写入,保留文档中的手工回退。
+
+对每件新装或已批准的项目面文件:
 
 1. 照该模板内嵌「装配指引」注释逐条操作;
 2. 按登记表逐槽整体替换(含双花括号一并替换);
@@ -112,10 +116,10 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 ### 8. 交付自检与报告
 
-- 操作配方与工作流指针成对存在,所有列出的任务分支都有正文；授权内自主取舍和人工硬门的存量冲突已逐项处理。操作配方存在只证明文档已装配,报告不得把运行器、连接器、后台任务或自动合并标为已启用。
+- 操作配方与工作流指针成对存在,授权内自主取舍和人工硬门的存量冲突已逐项处理。执行包另外报告来源完整、入口就绪、宿主发现、依赖与实际工具测试的结果；包存在不等于运行器、连接器、后台任务或自动合并已启用。
 
-- **外部名自扫**:装配产物零外部产品名——真实命令名只允许出现在 `dev-workflow.md` 的命令绑定表内,正文一律用阶段名与机制名;
-- 残留扫描:产物内无残留 `{{` 槽位、无残留「装配指引」注释;
+- **外部名自扫**:本仓生成的规则正文继续使用自研措辞；真实命令名只住命令绑定表。外部依赖原版、许可证及安装回执保留原名并留在本地面，不把它们混入产品模板正文扫描;
+- 残留扫描:本仓生成的规则与入口无残留 `{{` 槽位、无残留「装配指引」注释；不对原版外部包做槽位替换或文案重写;
 - 报告装配结果清单:每件标注 已装配 / 已最新 / 待确认未批 / 差异即止,或快速失败原因;另单列一行 忽视规则(已存在 / 已补 / 未批)。
 
 ## /setup skill <name>

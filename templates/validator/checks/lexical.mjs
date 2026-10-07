@@ -1,5 +1,5 @@
 // scaffold-stamp: agent-scaffold/templates/validator/checks/lexical.mjs@{{template-commit}}
-// 装配指引(填毕删本段):按目标仓实情改下面 config 两行;不需要本件则整件删除。
+// 装配指引(填毕删本段):按目标仓实情填写下面 config;不需要本件则整件删除。
 
 /**
  * 词汇类:禁用词根 + 允许区间。判的是「不该出现的词」,故发现面是全仓文本。
@@ -11,8 +11,9 @@ import { join } from 'node:path';
 export const config = {
   rootsFile: 'scripts/external-names.txt', // {{lexical-roots-file}}
   allowPatterns: [], // {{lexical-allow-patterns}}:RegExp 源串数组,命中区间完全落其内则放行
-  // {{lexical-exempt}}:豁免面路径前缀数组——词根表自身与署名面天然含禁用词,
-  // 必须整块豁免,否则该判定自曝(原型首跑即踩:词根表 60 行全部被自己报出)。
+  allowPatternsByFile: {}, // 可选:相对文件路径 → 正则源串数组,只放行该文件的指定区间
+  // {{lexical-exempt}}:整份内容均为数据或署名时才使用文件豁免。
+  // 单行来源等局部例外使用 allowPatternsByFile,不要连正文一起放行。
   exempt: [],
   // {{lexical-scan-prefixes}}:扫描面路径前缀数组。默认只管**会随装配分发的面**——
   // 脚手架仓自己的内部脚本不适用本规则,扫全仓会把它们误报(原型次跑即踩)。
@@ -56,9 +57,10 @@ export const checks = [
       const allowRes = allowPatterns.map((p) => new RegExp(p, 'g'));
       const out = [];
       for (const f of corpus) {
+        const fileAllowRes = [...allowRes, ...(ctx.config.allowPatternsByFile?.[f] ?? []).map((p) => new RegExp(p, 'g'))];
         ctx.lines(f).forEach((line, i) => {
           const allowed = [];
-          for (const re of allowRes) {
+          for (const re of fileAllowRes) {
             for (const m of line.matchAll(re)) allowed.push([m.index, m.index + m[0].length]);
           }
           for (const { root, re } of rootRes) {
