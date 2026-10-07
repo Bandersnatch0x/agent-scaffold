@@ -11,7 +11,7 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 | 子命令 | 装什么 |
 | --- | --- |
-| `/setup agents` | 四件套:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md` 与 `issue-tracker.md` |
+| `/setup agents` | 代理规则件:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md`、`issue-tracker.md`、`domain.md` 与 `execution.md` |
 | `/setup skill <name>` | skill 骨架(单技能目录) |
 | `/setup plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
 | `/setup validator` | 机械校验器:调度壳 + 判定件(按登记表裁剪规则逐件装配,兼作目标仓交付门禁) |
@@ -45,11 +45,11 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 ### 1. 读登记表
 
-读模板源 `templates/agents/SLOTS.md`:文件清单与装配落点、装配参数、槽位登记(默认值与校验)、槽位语法(槽位 / 装配指引注释 / 可选段 / 印章)全在表内,照表办,本技能不复述。四件模板在 `templates/agents/` 下(登记表本身不装配);每件内嵌的「装配指引」注释就是该件的逐文件操作说明。
+读模板源 `templates/agents/SLOTS.md`:文件清单与装配落点、装配参数、槽位登记(默认值与校验)、槽位语法(槽位 / 装配指引注释 / 可选段 / 印章)全在表内,照表办,本技能不复述。登记的模板在 `templates/agents/` 下(登记表本身不装配);每件内嵌的「装配指引」注释就是该件的逐文件操作说明。
 
 ### 2. 存量盘点与前置门
 
-对四件落点逐一检查,先过门、再分流:
+对登记表全部落点逐一检查,先过门、再分流:
 
 - **前置门**:凡落点已有文件,必须同时满足 git tracked 且 clean:
 
@@ -60,7 +60,7 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
   任一存量文件违反 → 本次装配**快速失败**,提示用户先 commit;**不做 .bak 备份**。
 - **印章分流**(逐件定路径):
-  - 落点无文件 → **新装**;四件有缺,缺件在本轮按新装补齐。
+  - 落点无文件 → **新装**;登记件有缺,缺件在本轮按新装补齐。
   - 有文件且带本仓印章(`scaffold-stamp: agent-scaffold/…`)→ **幂等三态**:
     - 印章 SHA = 当前模板源短 SHA → 报「已最新」,该件零动作;
     - 印章 SHA 落后 → 报告该件对应模板自彼时以来的差异(`git -C <模板源> diff <印章SHA>..HEAD -- <模板路径>`),**即止**:不就地升级、不改该件(re-init 升级出界,见「边界」);
@@ -68,11 +68,11 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
   - 有文件且无印章(用户自著)→ **合并草案**路径(第 6 步)。
   - **薄引用特例**(仓根 `CLAUDE.md`):存量有效内容仅一行 `@AGENTS.md`(± 印章行,忽略空行)= 等价薄引用,视为已装配,缺印章时仅补盖印章;存量带实质内容 = 其内容并入 `AGENTS.md` 的合并草案,且把该文件本身改写为薄引用也是一次改动,须经它自己的 diff 批准。
 
-四件全部「已最新」→ 报告后收工,零动作。
+全部登记件「已最新」→ 报告后收工,零动作。
 
 ### 3. 定装配参数
 
-先于填槽问定(调用词已给则免问):**语言**(默认中文)与**多代理执行**(默认关);两参数的作用面见登记表「装配参数」。多代理执行是一个开关联动两处可选段(`dev-workflow.md` 与 `issue-tracker.md` 各一处),取值后两处必须一致处理。
+先于填槽确定(调用词已给则沿用):**语言**(沿用项目偏好,无则中文)与**多代理执行**(按宿主能力与任务授权判断,不具备则关);事实可查就查,只对授权缺口询问。两参数的作用面见登记表「装配参数」。多代理执行是一个开关联动两处可选段(`dev-workflow.md` 与 `issue-tracker.md` 各一处),取值后两处必须一致处理。
 
 ### 4. 反向提炼目标仓
 
@@ -111,6 +111,8 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 落点文档目录不存在则创建。
 
 ### 8. 交付自检与报告
+
+- 操作配方与工作流指针成对存在,所有列出的任务分支都有正文；授权内自主取舍和人工硬门的存量冲突已逐项处理。操作配方存在只证明文档已装配,报告不得把运行器、连接器、后台任务或自动合并标为已启用。
 
 - **外部名自扫**:装配产物零外部产品名——真实命令名只允许出现在 `dev-workflow.md` 的命令绑定表内,正文一律用阶段名与机制名;
 - 残留扫描:产物内无残留 `{{` 槽位、无残留「装配指引」注释;

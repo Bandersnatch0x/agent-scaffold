@@ -44,7 +44,7 @@ const V = {
   '{{local-process-dir}}': '.agents/',
   '{{exit-routing}}': '已说明下一阶段及其输入',
   '{{exit-wayfinding}}': '地图子票全部解决,已决区已回写',
-  '{{exit-grilling}}': '无未决问题,决策与术语已入落点',
+  '{{exit-grilling}}': '无未决硬门,授权内取舍及用户裁决与术语已入落点',
   '{{exit-spec}}': '谱已落议题,可被任务票引用',
   '{{exit-tickets}}': '任务票已建立,原生阻塞边已声明',
   '{{exit-implement}}': '门禁全绿,完整日志已落盘',
@@ -107,12 +107,13 @@ writeFileSync(join(docDir, 'dev-workflow.md'), assemble(readFileSync(join(TPL, '
 writeFileSync(join(docDir, 'issue-tracker.md'), assemble(readFileSync(join(TPL, 'agents/issue-tracker.md'), 'utf8')));
 writeFileSync(join(docDir, 'domain.md'), assemble(readFileSync(join(TPL, 'agents/domain.md'), 'utf8')));
 
-const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md'];
+writeFileSync(join(docDir, 'execution.md'), assemble(readFileSync(join(TPL, 'agents/execution.md'), 'utf8')));
+const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md', 'docs/agents/execution.md'];
 const readAll = (files) => files.map((f) => readFileSync(join(A, f), 'utf8'));
 
 // 判据一:印章落位
 const stamped = agentsFiles.filter((f) => readFileSync(join(A, f), 'utf8').includes(`scaffold-stamp: agent-scaffold/`) && readFileSync(join(A, f), 'utf8').includes(`@${SHA}`));
-check('印章落位:五份装配件均带本模板源印章', stamped.length === 5, `${stamped.length}/5`);
+check('印章落位:全部装配件均带本模板源印章', stamped.length === agentsFiles.length, `${stamped.length}/${agentsFiles.length}`);
 
 // 判据一(续):残留扫描 —— 无未填槽位、无装配指引
 const body = readAll(agentsFiles).join('\n');

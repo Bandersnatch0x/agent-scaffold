@@ -19,6 +19,7 @@ export const config = {
     { template: 'templates/agents/dev-workflow.md', instance: 'docs/agents/dev-workflow.md' },
     { template: 'templates/agents/issue-tracker.md', instance: 'docs/agents/issue-tracker.md' },
     { template: 'templates/agents/domain.md', instance: 'docs/agents/domain.md' },
+    { template: 'templates/agents/execution.md', instance: 'docs/agents/execution.md' },
   ],
   absorbedMarker: '本仓吸收进来',
   optionalMarker: /<!--\s*可选段:.*?(开|关闭)\s*-->/,
