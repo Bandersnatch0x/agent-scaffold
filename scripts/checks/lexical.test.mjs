@@ -85,3 +85,15 @@ test('lexical:词根表为空即故障', () => {
 test('lexical:非法词根(首尾非字母数字)即故障', () => {
   assert.throws(() => run(fixture({ [ROOTS]: '-bad-\n', 'templates/a.md': '# a\n' }), base), /非法词根/);
 });
+
+test('lexical:定向允许只作用于指定文件和指定行,不放宽其他内容', () => {
+  const line = '[source]: https://example.test/banned/project';
+  const root = fixture({ [ROOTS]: 'banned\n', 'README.md': `${line}\n正文 banned\n`, 'other.md': `${line}\n` });
+  const found = run(root, { ...base, scanPrefixes: [''], allowPatternsByFile: { 'README.md': ['^\\[source\\]: https://example\\.test/banned/project$'] } });
+  assert.deepEqual(found.map((x) => `${x.file}:${x.loc}`).sort(), ['README.md:2', 'other.md:1']);
+});
+
+test('lexical:定向允许与原有全局允许区间合并', () => {
+  const root = fixture({ [ROOTS]: 'banned\n', 'README.md': 'banned.md\nsource=banned\n' });
+  assert.deepEqual(run(root, { ...base, scanPrefixes: [''], allowPatterns: ['banned\\.md'], allowPatternsByFile: { 'README.md': ['^source=banned$'] } }), []);
+});

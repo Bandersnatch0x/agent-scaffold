@@ -12,6 +12,7 @@ export const config = {
     'templates/agents/issue-tracker.md',
     'templates/agents/domain.md',
     'templates/agents/execution.md',
+    'templates/agents/workflow-entry.md',
     'templates/skill/SKILL.md',
     'templates/skill/SKILL.command.md',
     'templates/skill/SKILL.verification.md',

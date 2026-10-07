@@ -42,6 +42,8 @@ const V = {
   '{{temp-dir}}': '.scratch/',
   '{{persist-dir}}': 'docs/',
   '{{local-process-dir}}': '.agents/',
+  // 与 README 署名记录的 entryName 一致;本夹具不装包,此值只作 AGENTS.md 的显式回退条件
+  '{{workflow-entry}}': '.agents/skills/pstack-workflow/SKILL.md',
   '{{exit-routing}}': '已说明下一阶段及其输入',
   '{{exit-wayfinding}}': '地图子票全部解决,已决区已回写',
   '{{exit-grilling}}': '无未决硬门,授权内取舍及用户裁决与术语已入落点',
@@ -89,6 +91,7 @@ function git(cwd, args) {
   return r;
 }
 
+// 本夹具显式不装外部执行包,验证基础资产及缺包时的手工回退；执行包另做真实装配验收。
 // ── A. 干净目标仓:全新装配 ───────────────────────────────────────────────
 const A = mkdtempSync(join(tmpdir(), 'dogfood-clean-'));
 git(A, ['init', '-q']);
