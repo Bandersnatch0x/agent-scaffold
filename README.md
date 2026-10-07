@@ -4,7 +4,7 @@
 
 ## 范围
 
-- `/setup agents` — AGENTS.md 正文 + CLAUDE.md 薄引用 + dev-workflow(带仓库槽位)+ issue-tracker 约定
+- `/setup agents` — AGENTS.md 正文 + CLAUDE.md 薄引用 + dev-workflow(带仓库槽位)+ issue-tracker 约定 + 领域文档与任务操作配方
 - `/setup skill <name>` — skill 骨架
 - `/setup plugin <name>` — plugin 骨架
 
@@ -25,4 +25,10 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Targe
 
 ## 状态
 
-v1 实现中:设计地图(#1)已达阵,spec 见 #13;门禁 `node scripts/validate.mjs`。
+v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与操作配方覆盖默认自主授权及全部任务分支,运行器、连接器、常驻启用和真实自动合并仍须分别实现与验收,不能从文档存在推断可用。
+
+门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`。
+
+## 思路参考
+
+任务配方、真实验收和自主运行契约参考 pstack（定点提交 `9f451cf875ad1239912762f67741e8e5ba6ac0f1`）,以本仓术语独立编写;本批未复制其代码或技能正文。后续若复用实质代码或文本,须另保留原版权与许可。
