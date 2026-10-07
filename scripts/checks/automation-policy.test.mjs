@@ -1,0 +1,171 @@
+// 本仓自加:通过真实标准输入/输出验证准入评估,不依赖内部函数。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const entry = fileURLToPath(new URL('../automation-policy.mjs', import.meta.url));
+const head = 'a'.repeat(40);
+const base = 'b'.repeat(40);
+const future = '2099-01-01T00:00:00.000Z';
+const sample = () => ({
+  request: { runId: 'run-1', repo: 'example/repo', taskId: 'task-1', action: 'merge', pr: 7 },
+  grant: { runId: 'run-1', repo: 'example/repo', taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: 7 }], expiresAt: future, holds: [] },
+  run: { runId: 'run-1', revoked: false, paused: false, budgetExceeded: false, leaseCurrent: true, stopReached: false },
+  snapshot: {
+    repo: 'example/repo', pr: 7, state: 'OPEN', headSha: head, baseSha: base, authorId: 'actor:1',
+    checkedAt: new Date().toISOString(), isDraft: false, mergeable: 'MERGEABLE', mergeState: 'CLEAN',
+    protection: { known: true, satisfied: true, enforcesCurrentBase: true },
+    checks: { known: true, required: ['gate'], results: [{ name: 'gate', state: 'SUCCESS', headSha: head }] },
+    reviews: { known: true, unresolved: 0, decision: 'APPROVED' },
+  },
+  evidence: { runId: 'run-1', taskId: 'task-1', repo: 'example/repo', pr: 7, headSha: head, baseSha: base,
+    verifierId: 'actor:2', verdict: 'pass', unresolved: 0, expiresAt: future, refs: ['receipt:7'] },
+});
+function invoke(input) {
+  const result = spawnSync(process.execPath, [entry], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', timeout: 5_000 });
+  assert.equal(result.error, undefined);
+  return { exit: result.status, value: JSON.parse(result.stdout), stderr: result.stderr };
+}
+
+test('准入:仅看守授权不能扩张为合并', () => {
+  const input = sample(); input.grant.actions = ['watch'];
+  const result = invoke(input);
+  assert.equal(result.exit, 3);
+  assert.deepEqual(result.value, { state: 'blocked', reason: 'action_not_granted', evaluationOnly: true, performed: [] });
+});
+
+test('准入:完整且当前的独立验收只产生候选通过,不执行合并', () => {
+  const result = invoke(sample());
+  assert.equal(result.exit, 0);
+  assert.deepEqual(result.value, {
+    state: 'eligible', reason: 'preflight_passed', evaluationOnly: true, performed: [],
+    pin: { repo: 'example/repo', pr: 7, headSha: head, baseSha: base },
+    next: ['refresh_platform', 'conditional_write'],
+  });
+});
+
+test('准入:请求与验收不能把任务授权移到另一份 PR', () => {
+  const input = sample(); input.request.pr = 8; input.snapshot.pr = 8; input.evidence.pr = 8;
+  const result = invoke(input);
+  assert.equal(result.exit, 3);
+  assert.equal(result.value.reason, 'pr_not_granted');
+});
+
+test('准入:同运行中的另一任务验收也不能借用', () => {
+  const input = sample(); input.evidence.taskId = 'task-2';
+  const result = invoke(input);
+  assert.equal(result.exit, 3);
+  assert.equal(result.value.reason, 'evidence_target_mismatch');
+});
+
+const cases = [
+  ['仓库授权不可跨用', (x) => { x.grant.repo = 'example/other'; }, 3, 'scope_mismatch'],
+  ['任务授权不可跨用', (x) => { x.request.taskId = 'task-2'; }, 3, 'scope_mismatch'],
+  ['运行身份不可跨用', (x) => { x.run.runId = 'other'; }, 3, 'run_mismatch'],
+  ['过期授权', (x) => { x.grant.expiresAt = '2000-01-01T00:00:00.000Z'; }, 3, 'grant_expired'],
+  ['不可能的日历日期', (x) => { x.grant.expiresAt = '2099-02-30T00:00:00.000Z'; }, 2, 'grant_time_invalid'],
+  ['无到期也无终止条件', (x) => { delete x.grant.expiresAt; }, 2, 'grant_unbounded'],
+  ['撤销授权', (x) => { x.run.revoked = true; }, 3, 'run_stopped'],
+  ['暂停', (x) => { x.run.paused = true; }, 3, 'run_stopped'],
+  ['预算触顶', (x) => { x.run.budgetExceeded = true; }, 3, 'run_stopped'],
+  ['结束谓词已满足', (x) => { x.run.stopReached = true; }, 3, 'run_stopped'],
+  ['本动作人工硬门', (x) => { x.grant.holds = ['merge']; }, 3, 'run_stopped'],
+  ['未知运行状态', (x) => { delete x.run.paused; }, 4, 'run_state_unknown'],
+  ['未知租约', (x) => { delete x.run.leaseCurrent; }, 4, 'lease_unknown'],
+  ['失效租约', (x) => { x.run.leaseCurrent = false; }, 3, 'lease_lost'],
+  ['已合并不是候选通过', (x) => { x.snapshot.state = 'MERGED'; }, 5, 'already_merged'],
+  ['关闭未合并', (x) => { x.snapshot.state = 'CLOSED'; }, 3, 'closed_without_merge'],
+  ['平台状态未知', (x) => { x.snapshot.state = 'UNKNOWN'; }, 4, 'platform_state_unknown'],
+  ['草稿', (x) => { x.snapshot.isDraft = true; }, 3, 'draft'],
+  ['冲突', (x) => { x.snapshot.mergeable = 'CONFLICTING'; }, 3, 'conflict'],
+  ['可合并性未知', (x) => { x.snapshot.mergeable = 'UNKNOWN'; }, 4, 'mergeability_unknown'],
+  ['平台未允许合并', (x) => { x.snapshot.mergeState = 'BLOCKED'; }, 3, 'merge_state_blocked'],
+  ['观察快照过期', (x) => { x.snapshot.checkedAt = '2000-01-01T00:00:00.000Z'; }, 4, 'snapshot_stale'],
+  ['观察时间来自未来', (x) => { x.snapshot.checkedAt = future; }, 4, 'snapshot_stale'],
+  ['保护条件未知', (x) => { x.snapshot.protection.known = false; }, 4, 'protection_unknown'],
+  ['保护条件不满足', (x) => { x.snapshot.protection.satisfied = false; }, 3, 'protection_blocked'],
+  ['没有基线新鲜度保障', (x) => { x.snapshot.protection.enforcesCurrentBase = false; }, 3, 'base_gate_missing'],
+  ['未读完整评审', (x) => { x.snapshot.reviews.known = false; }, 4, 'reviews_unknown'],
+  ['仍有未解决线程', (x) => { x.snapshot.reviews.unresolved = 1; }, 3, 'unresolved_threads'],
+  ['仍缺批准', (x) => { x.snapshot.reviews.decision = 'REQUIRED'; }, 3, 'review_required'],
+  ['未取得必需检查集合', (x) => { x.snapshot.checks = { known: false, required: [], results: [] }; }, 4, 'checks_unknown'],
+  ['必需检查缺失', (x) => { x.snapshot.checks.results = []; }, 4, 'required_check_missing_or_ambiguous'],
+  ['同名必需检查歧义', (x) => { x.snapshot.checks.results.push({ ...x.snapshot.checks.results[0] }); }, 4, 'required_check_missing_or_ambiguous'],
+  ['必需检查仍属于旧提交', (x) => { x.snapshot.checks.results[0].headSha = base; }, 3, 'check_head_stale'],
+  ['必需检查失败', (x) => { x.snapshot.checks.results[0].state = 'FAILURE'; }, 3, 'check_not_successful'],
+  ['必需检查跳过不当作通过', (x) => { x.snapshot.checks.results[0].state = 'SKIPPED'; }, 3, 'check_not_successful'],
+  ['旧 head 的验收', (x) => { x.evidence.headSha = base; }, 3, 'evidence_target_mismatch'],
+  ['旧 base 的验收', (x) => { x.evidence.baseSha = head; }, 3, 'evidence_target_mismatch'],
+  ['作者自报不能充当独立验收', (x) => { x.evidence.verifierId = x.snapshot.authorId; }, 3, 'independent_verifier_required'],
+  ['有未结验收发现', (x) => { x.evidence.unresolved = 1; }, 3, 'verification_not_passed'],
+  ['验收凭据缺失', (x) => { x.evidence.refs = []; }, 3, 'evidence_missing'],
+  ['验收已过期', (x) => { x.evidence.expiresAt = '2000-01-01T00:00:00.000Z'; }, 3, 'evidence_expired'],
+];
+for (const [name, change, exit, reason] of cases) {
+  test(`准入:${name}`, () => {
+    const input = sample(); change(input);
+    const result = invoke(input);
+    assert.equal(result.exit, exit);
+    assert.equal(result.value.reason, reason);
+    assert.equal(result.value.evaluationOnly, true);
+    assert.deepEqual(result.value.performed, []);
+    assert.equal(result.stderr, '');
+  });
+}
+
+test('准入:明确没有必需检查不同于查询未知', () => {
+  const input = sample(); input.snapshot.checks = { known: true, required: [], results: [] };
+  assert.equal(invoke(input).value.state, 'eligible');
+});
+
+test('准入:只有终止谓词时使用明确的运行事实', () => {
+  const input = sample(); delete input.grant.expiresAt; input.grant.stopWhen = 'all-targets-finished';
+  assert.equal(invoke(input).value.state, 'eligible');
+  input.run.stopReached = true;
+  assert.equal(invoke(input).value.state, 'blocked');
+});
+
+test('准入:不相关动作的硬门不阻塞本动作', () => {
+  const input = sample(); input.grant.holds = ['record'];
+  assert.equal(invoke(input).value.state, 'eligible');
+});
+
+for (const input of ['', '{"private":"PRIVATE_PAYLOAD_MARKER"', 'null', '[]', ' '.repeat(1024 * 1024 + 1)]) {
+  test(`准入:非法输入有界失败且不回显内容(${input.length})`, () => {
+    const result = invoke(input);
+    assert.equal(result.exit, 2);
+    assert.equal(result.value.state, 'invalid');
+    assert.equal(JSON.stringify(result).includes('PRIVATE_PAYLOAD_MARKER'), false);
+  });
+}
+
+test('准入:帮助不读取标准输入,未知参数明确失败', () => {
+  const help = spawnSync(process.execPath, [entry, '--help'], { encoding: 'utf8', input: '' });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /仅评估/);
+  const unknown = spawnSync(process.execPath, [entry, '--allow-anything'], { encoding: 'utf8', input: '' });
+  assert.equal(unknown.status, 2);
+  assert.equal(JSON.parse(unknown.stdout).reason, 'unexpected_arguments');
+});
+
+test('准入:写错的硬门名称必须拒绝,不能被静默忽略', () => {
+  const input = sample(); input.grant.holds = ['merg'];
+  const result = invoke(input);
+  assert.equal(result.exit, 2);
+  assert.equal(result.value.reason, 'grant_shape');
+});
+
+test('准入:已配置的终止条件不能类型错误后被忽略', () => {
+  const input = sample(); input.grant.stopWhen = 42;
+  assert.equal(invoke(input).exit, 2);
+});
+
+test('准入:禁写文件与禁派子进程的实际权限环境仍能完成评估', () => {
+  const result = spawnSync(process.execPath, ['--permission', `--allow-fs-read=${entry}`, entry], {
+    input: JSON.stringify(sample()), encoding: 'utf8', timeout: 5_000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).state, 'eligible');
+});
