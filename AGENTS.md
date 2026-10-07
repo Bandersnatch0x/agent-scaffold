@@ -8,7 +8,7 @@
 - 仓库级权威：既有规格 #13、设计地图及关联已确认裁决；自主工作流扩展范围见 #33（尚非实现规格），有冲突按原票及后续明确裁决处理，不改写旧历史。
 - 票据路由：本仓远端议题一元制；开票、读票、记录、标签与关票按 `docs/agents/issue-tracker.md` 办。
 - 决策落点：设计地图及原票的已确认决议；开工先读术语表 `CONTEXT.md`，新术语确认后即写入。
-- 进入开发任务先读 `docs/agents/dev-workflow.md`；正文使用阶段名与机制名，实际命令只见该文档的绑定表。
+- 本仓开发任务先读 `.agents/skills/pstack-workflow/SKILL.md`；该本地入口缺失时报告未装配，按 `docs/agents/dev-workflow.md` 手工执行。本仓阶段出口、票据、审批与门禁约束继续生效。
 - 子树规则：模板树见 `templates/AGENTS.md`，门禁树见 `scripts/AGENTS.md`（本文件仍是自足正文，子树只写差异）。
 - **离线边界**：设计地图与规格只住远端议题（仓内不建副本）；离线时上述两处不可达，需联网用 `gh` 取。仓内可自足的部分只有指令、工作流、票据惯例与门禁。
 
@@ -16,7 +16,7 @@
 
 - 票据与分诊：票、Log 纪律与五分诊角色→标签映射见 `docs/agents/issue-tracker.md`（分诊按「来票分诊」表角色行事，标签用「本仓表示」列）。
 - 领域文档：术语表 `CONTEXT.md`，已确认裁决在设计地图与原票；消费规则见 `docs/agents/domain.md`。
-- 工作流：七阶段流水线与横切机制，见 `docs/agents/dev-workflow.md`；进入具体任务时按其路由读取 `docs/agents/execution.md` 的对应配方，不全量加载。
+- 工作流：本仓阶段与横切约束见 `docs/agents/dev-workflow.md`；具体任务步骤由项目工作流入口调用已安装技能展开。`docs/agents/execution.md` 保留为装配产品的自举对照，避免同时执行两套通用配方。
 
 ## 工作规则
 
