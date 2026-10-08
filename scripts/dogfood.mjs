@@ -1,11 +1,7 @@
-// 装配验收夹具(实现票 09):把本仓模板装配进一个**真目标仓**(临时目录里 git init 的仓),
-// 逐条核验装配产物:印章落位 / 残留扫描 / 项目面与本地面归属 / 忽略规则 / 个人与项目 tracker 边界 /
-// 新会话可读性 / 工作流视图可产图 / 目标仓门禁可跑 / 碰撞路径不覆盖存量 / 外部名自扫。
-//
-// 用法:node scripts/dogfood.mjs <模板短SHA>(手动跑;它不进交付门禁——验收阶段本就是手动阶段,
-// 且它会真建临时仓、真跑子进程,属于验收证据而非秒级判定)。
-// 真实装配路径由 /setup 技能执行;本件把同一组步骤固化成可复跑的验收夹具(审计产物不做一次性抛弃件)。
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// 本仓自加:机械模板重放夹具,不代表真实装配会话或执行包安装验收。
+// 用法:node scripts/dogfood.mjs <模板短SHA>。只在临时目标仓装配与运行门禁。
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -17,6 +13,9 @@ if (!SHA) throw new Error('用法: node dogfood.mjs <模板短SHA>');
 // 运行时探测:本件要拉起子进程跑门禁(process.execPath),在 bun 下会把结果读歪。
 if (process.versions?.bun) throw new Error('本件须以真 node 运行(检测到 process.versions.bun);它拉起的门禁子进程不会跑对');
 const TPL = join(REPO, 'templates');
+const TEMP = realpathSync(tmpdir());
+const STRUCTURAL_FLOOR = 3;
+const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md', 'docs/agents/execution.md'];
 // 宿主配置目录名是**环境事实**,从模板目录读出来——本件不写它的字面量(写了就是产品内容里的外部名)。
 // 宿主目录取法:排序后断言**恰有一个**——取 [0] 在多宿主模板下会静默选错对象(readdir 顺序不保证)。
 const HOST_DIRS = readdirSync(join(TPL, 'hooks/host')).sort();
@@ -88,12 +87,66 @@ function assemble(md, { dropMultiAgent = true, dropLocalTickets = true } = {}) {
 
 function git(cwd, args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  if (r.error) throw r.error;
   return r;
+}
+
+function writeChanged(root, rel, text) {
+  const file = join(root, rel);
+  if (existsSync(file) && readFileSync(file, 'utf8') === text) return 0;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  return 1;
+}
+
+function assembleValidator(root) {
+  let writes = 0;
+  for (const rel of ['scripts/validate.mjs', 'scripts/checks/structural.mjs', 'scripts/checks/structural.test.mjs']) {
+    const text = readFileSync(join(TPL, rel.replace(/^scripts\//, 'validator/')), 'utf8')
+      .split('\n').filter((line) => !/^\/\/ 装配指引/.test(line)).join('\n')
+      .replace(/export const CHECK_FLOOR = 5;/, `export const CHECK_FLOOR = ${STRUCTURAL_FLOOR};`)
+      .replaceAll('{{template-commit}}', SHA);
+    writes += writeChanged(root, rel, text);
+  }
+  return writes;
+}
+
+function assembleTarget(root) {
+  let writes = 0;
+  for (const rel of agentsFiles) {
+    writes += writeChanged(root, rel, assemble(readFileSync(join(TPL, 'agents', rel.split('/').at(-1)), 'utf8')));
+  }
+  const pre = assemble(readFileSync(join(TPL, 'hooks/git/pre-commit'), 'utf8')).replaceAll('{{quick-checks}}', "'node scripts/validate.mjs'");
+  writes += writeChanged(root, '.githooks/pre-commit', pre.split('\n').filter((l) => !/^\s*#\s{2,}|^\s*#\s*\d+\.|^\s*#\s+echo|^\s*#\s+期望/.test(l)).join('\n'));
+  writes += writeChanged(root, '.gitattributes', '.githooks/** eol=lf\n');
+  const guard = readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'guard-command'), 'utf8').replaceAll('{{guard-patterns}}', '*"push --force"*|*"push -f"*|*"reset --hard"*|*"clean -fd"*|*"branch -D"*');
+  writes += writeChanged(root, `${HOST_DIR}/guard-command`, guard.replaceAll('{{template-commit}}', SHA));
+  const fragment = JSON.parse(readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'hooks.fragment.json'), 'utf8'));
+  writes += writeChanged(root, `${HOST_DIR}/settings.local.json`, JSON.stringify(fragment, null, 2) + '\n');
+  writes += writeChanged(root, '.gitignore', `.scratch/\n.agents/\n${HOST_DIR}/settings.local.json\n${HOST_DIR}/guard-command\n`);
+  return writes + assembleValidator(root);
+}
+
+function snapshot(root) {
+  const rows = [];
+  const walk = (rel) => {
+    for (const name of readdirSync(join(root, rel)).sort()) {
+      const child = join(rel, name);
+      if (child === '.git') continue;
+      const file = join(root, child);
+      const stat = lstatSync(file, { bigint: true });
+      if (stat.isSymbolicLink()) throw new Error(`夹具出现非预期链接: ${file}`);
+      rows.push([child, String(stat.mode), String(stat.mtimeNs), String(stat.ctimeNs), stat.isDirectory() ? 'directory' : createHash('sha256').update(readFileSync(file)).digest('hex')]);
+      if (stat.isDirectory()) walk(child);
+    }
+  };
+  walk('');
+  return JSON.stringify(rows);
 }
 
 // 本夹具显式不装外部执行包,验证基础资产及缺包时的手工回退；执行包另做真实装配验收。
 // ── A. 干净目标仓:全新装配 ───────────────────────────────────────────────
-const A = mkdtempSync(join(tmpdir(), 'dogfood-clean-'));
+const A = mkdtempSync(join(TEMP, 'dogfood-clean-'));
 git(A, ['init', '-q']);
 git(A, ['config', 'user.email', 'd@x']);
 git(A, ['config', 'user.name', 'd']);
@@ -102,16 +155,8 @@ writeFileSync(join(A, '.gitignore'), '.scratch/\n');
 git(A, ['add', '-A']);
 git(A, ['commit', '-q', '-m', 'baseline']);
 
-mkdirSync(join(A, 'docs/agents'), { recursive: true });
+assembleTarget(A);
 const docDir = join(A, 'docs/agents');
-writeFileSync(join(A, 'AGENTS.md'), assemble(readFileSync(join(TPL, 'agents/AGENTS.md'), 'utf8')));
-writeFileSync(join(A, 'CLAUDE.md'), assemble(readFileSync(join(TPL, 'agents/CLAUDE.md'), 'utf8')));
-writeFileSync(join(docDir, 'dev-workflow.md'), assemble(readFileSync(join(TPL, 'agents/dev-workflow.md'), 'utf8')));
-writeFileSync(join(docDir, 'issue-tracker.md'), assemble(readFileSync(join(TPL, 'agents/issue-tracker.md'), 'utf8')));
-writeFileSync(join(docDir, 'domain.md'), assemble(readFileSync(join(TPL, 'agents/domain.md'), 'utf8')));
-
-writeFileSync(join(docDir, 'execution.md'), assemble(readFileSync(join(TPL, 'agents/execution.md'), 'utf8')));
-const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md', 'docs/agents/execution.md'];
 const readAll = (files) => files.map((f) => readFileSync(join(A, f), 'utf8'));
 
 // 判据一:印章落位
@@ -124,21 +169,6 @@ check('残留扫描:无未填槽位', !/\{\{[a-z0-9-]+\}\}/.test(body));
 check('残留扫描:无装配指引注释', !/装配指引/.test(body));
 
 // 判据二:项目面 / 本地面归属
-mkdirSync(join(A, 'docs/agents'), { recursive: true });
-// 项目面:git 钩子 + .gitattributes 行尾锁定
-mkdirSync(join(A, '.githooks'), { recursive: true });
-const pre = assemble(readFileSync(join(TPL, 'hooks/git/pre-commit'), 'utf8')).replaceAll('{{quick-checks}}', "'node scripts/validate.mjs'");
-writeFileSync(join(A, '.githooks/pre-commit'), pre.split('\n').filter((l) => !/^\s*#\s{2,}|^\s*#\s*\d+\.|^\s*#\s+echo|^\s*#\s+期望/.test(l)).join('\n'));
-writeFileSync(join(A, '.gitattributes'), '.githooks/** eol=lf\n');
-// 本地面:宿主固定目录下的个人档 + 守卫脚本
-mkdirSync(join(A, HOST_DIR), { recursive: true });
-const guard = readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'guard-command'), 'utf8').replaceAll('{{guard-patterns}}', '*"push --force"*|*"push -f"*|*"reset --hard"*|*"clean -fd"*|*"branch -D"*');
-writeFileSync(join(A, HOST_DIR, 'guard-command'), guard.replaceAll('{{template-commit}}', SHA));
-const frag = JSON.parse(readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'hooks.fragment.json'), 'utf8'));
-writeFileSync(join(A, HOST_DIR, 'settings.local.json'), JSON.stringify(frag, null, 2) + '\n');
-// 本地面屏蔽:同轮写入忽略规则
-writeFileSync(join(A, '.gitignore'), `.scratch/\n.agents/\n${HOST_DIR}/settings.local.json\n${HOST_DIR}/guard-command\n`);
-
 const status = git(A, ['status', '--porcelain', '-uall']).stdout;
 check('本地面件不出现在提交建议里', !status.includes(`${HOST_DIR}/`), status.split('\n').filter(Boolean).join(' | ') || '(工作区干净)');
 check('项目面件在提交建议里', status.includes('.githooks/pre-commit'));
@@ -178,19 +208,7 @@ if (viewGen) {
   console.log('跳过 装配过的仓能产出工作流视图:生成器已毕业出仓(现居成品技能仓 skills/engineering/visualize)');
 }
 
-// 判据:校验器装配(裁剪为结构类)并跑通
-mkdirSync(join(A, 'scripts/checks'), { recursive: true });
-cpSync(join(TPL, 'validator/validate.mjs'), join(A, 'scripts/validate.mjs'));
-cpSync(join(TPL, 'validator/checks/structural.mjs'), join(A, 'scripts/checks/structural.mjs'));
-cpSync(join(TPL, 'validator/checks/structural.test.mjs'), join(A, 'scripts/checks/structural.test.mjs'));
-for (const f of ['scripts/validate.mjs', 'scripts/checks/structural.mjs', 'scripts/checks/structural.test.mjs']) {
-  const p = join(A, f);
-  let t = readFileSync(p, 'utf8');
-  t = t.split('\n').filter((l) => !/^\/\/ 装配指引/.test(l)).join('\n');
-  t = t.replace(/export const CHECK_FLOOR = 5;/, 'export const CHECK_FLOOR = 3;');
-  t = t.replaceAll('{{template-commit}}', SHA);
-  writeFileSync(p, t);
-}
+// 判据:复用默认结构类装配结果并实际运行目标门禁。
 const gate = spawnSync(process.execPath, ['scripts/validate.mjs'], { cwd: A, encoding: 'utf8' });
 const gateOut = `${gate.stdout ?? ''}${gate.stderr ?? ''}`.trim();
 check('目标仓门禁跑通(结构类三件)', gate.status === 0, gateOut.split('\n').slice(-1)[0]);
@@ -201,7 +219,7 @@ if (gate.status !== 0) {
 }
 
 // ── B. 碰撞路径:存量自著文件走合并草案,未批准不落盘 ─────────────────────
-const B = mkdtempSync(join(tmpdir(), 'dogfood-collide-'));
+const B = mkdtempSync(join(TEMP, 'dogfood-collide-'));
 git(B, ['init', '-q']);
 const bespoke = '# 目标仓规则\n\n- 只跑 pnpm,不用 npm\n- 提交信息用中文\n';
 writeFileSync(join(B, 'AGENTS.md'), bespoke);
@@ -233,8 +251,45 @@ for (const f of [...agentsFiles, '.githooks/pre-commit', `${HOST_DIR}/guard-comm
 }
 check('装配产物零外部产品名(自扫)', leaks === 0, `命中 ${leaks}`);
 
+// ── D. 对A的同一装配流程复跑,包含忽略文件而不计Git内部索引刷新。 ───────────
+if (git(A, ['add', '-A']).status !== 0 || git(A, ['commit', '-q', '-m', 'assembled fixture']).status !== 0) throw new Error('D:临时仓首次装配基线保存失败');
+const beforeReplay = snapshot(A);
+const proposalsBefore = git(A, ['status', '--porcelain', '-uall']);
+const rerun = assembleTarget(A);
+check('D:同版本复跑零文件变更和零写入', rerun === 0 && snapshot(A) === beforeReplay, `写入文件=${rerun}`);
+const proposalsAfter = git(A, ['status', '--porcelain', '-uall']);
+check('D:同版本复跑零新提交建议', proposalsBefore.status === 0 && proposalsAfter.status === 0 && proposalsBefore.stdout.trim() === '' && proposalsAfter.stdout.trim() === '');
+
+// ── E. 独立干净仓复用同一校验器装配,按登记表填实际装配的三项基线。 ────────
+const E = mkdtempSync(join(TEMP, 'dogfood-validator-'));
+if (git(E, ['init', '-q']).status !== 0) throw new Error('E:临时目标仓初始化失败');
+writeFileSync(join(E, 'README.md'), '# 校验器目标仓\n');
+writeFileSync(join(E, 'CONTEXT.md'), '# 术语\n\n暂无专有术语。\n');
+if (git(E, ['add', '-A']).status !== 0 || git(E, ['-c', 'user.name=d', '-c', 'user.email=d@x', 'commit', '-q', '-m', 'baseline']).status !== 0) throw new Error('E:临时仓基线保存失败');
+const cleanValidator = git(E, ['status', '--porcelain', '-uall']);
+assembleValidator(E);
+const validatorGate = spawnSync(process.execPath, ['scripts/validate.mjs'], { cwd: E, encoding: 'utf8' });
+const validatorOutput = `${validatorGate.stdout ?? ''}${validatorGate.stderr ?? ''}`.trim();
+const actualChecks = Number(validatorOutput.match(/(\d+) checks, 0 failures, 0 faults/)?.[1]);
+const configuredFloor = Number(readFileSync(join(E, 'scripts/validate.mjs'), 'utf8').match(/export const CHECK_FLOOR = (\d+);/)?.[1]);
+check('E:干净仓默认结构类门禁通过且达到登记基线', cleanValidator.status === 0 && cleanValidator.stdout.trim() === '' && validatorGate.status === 0 && configuredFloor === STRUCTURAL_FLOOR && actualChecks >= configuredFloor, `${validatorOutput}; floor=${configuredFloor}`);
+
+// ── F. 真正的只读预检不就绪时停止,不实现或调用下载器。 ────────────────────
+const F = mkdtempSync(join(TEMP, 'dogfood-offline-'));
+const beforeOffline = snapshot(F);
+const offline = spawnSync(process.execPath, [join(REPO, 'scripts/workflow-pack-check.mjs'), '--root', F], {
+  encoding: 'utf8',
+  env: { ...process.env, HOME: F, USERPROFILE: F, XDG_CACHE_HOME: join(F, '.cache'), HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', ALL_PROXY: 'http://127.0.0.1:1', NO_PROXY: '', NODE_USE_ENV_PROXY: '1' },
+});
+if (offline.error) throw offline.error;
+const pack = JSON.parse(offline.stdout);
+const offlineWrites = offline.status === 0 && pack.status === 'ready' ? assembleTarget(F) : 0;
+check('F:无网络无缓存时预检未装配并停止,目标零写入', offline.status === 0 && pack.status === 'not-installed' && offlineWrites === 0 && snapshot(F) === beforeOffline, `核验=${pack.status}, exit=${offline.status}, 写入文件=${offlineWrites}`);
+
 const bad = RESULTS.filter((r) => !r.ok);
 console.log(`\n${RESULTS.length} 项核验,${bad.length} 项未过`);
-rmSync(A, { recursive: true, force: true });
-rmSync(B, { recursive: true, force: true });
+for (const root of [A, B, E, F]) {
+  if (dirname(root) !== TEMP || realpathSync(root) !== root) throw new Error(`拒绝清理越界夹具: ${root}`);
+  rmSync(root, { recursive: true, force: true });
+}
 process.exit(bad.length ? 1 : 0);

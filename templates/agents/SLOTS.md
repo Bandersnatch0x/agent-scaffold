@@ -39,7 +39,7 @@
 
 - agents 装配默认包含原版执行包与本地项目入口,操作细则在装配技能的执行包装配说明。来源、固定版本与入口名从模板源 README 的署名记录读取,不从未提交的本机安装反推默认。
 - 包、入口和发现方式均就绪后才完成默认装配；明确不装时只装基础规则。项目面文件须 tracked 且 clean,本地包与入口按回执及内容验证,不要求跟踪。
-- 原版留在本地面并保留许可证,不纳入产品模板语料、不重写或填槽；本仓生成的入口仍须清槽与盖章。首次安装、零动作复跑、冲突、部分安装和离线失败分别验收。
+- 原版留在本地面并保留许可证,不纳入产品模板语料、不重写或填槽；本仓生成的入口仍须清槽与盖章。基础规则首次装配、同版本零动作复跑、存量碰撞与默认结构类校验器由机械模板重放夹具验收；执行包只覆盖无网络、无缓存时的只读核验停点和零写入。真实首次安装、已装执行包复跑、执行包冲突与部分安装恢复仍待验收，机械夹具不代表真实装配会话行为。
 - 默认自主规则与存量人工硬门有冲突时,逐文件列出冲突和替换条款；未批准不落盘。批准治理规则不同时授权任意合并、部署或服务启动。
 - 新件与工作流入口必须同时装配；操作配方中的临时/本地过程落点复用既有槽。正文只引用机制与字段,真实命令沿用工作流绑定表。
 - 印章、槽位清理与文件尾规范同既有件；新件也进入模板/实例节结构检查与装配链验证。
@@ -62,9 +62,9 @@
 | 命令绑定表:`{{cmd-routing}}` `{{cmd-wayfinding}}` `{{cmd-grilling}}` `{{cmd-spec}}` `{{cmd-tickets}}` `{{cmd-implement}}` `{{cmd-review}}` `{{cmd-nudge}}` `{{cmd-debate}}` | dev-workflow.md 依赖段 | 问答(列用户环境实际命令) | 手动 | 命令在用户环境存在,或值为「手动」 |
 | triage 标签映射列:`{{triage-label-pending}}` `{{triage-label-info}}` `{{triage-label-agent}}` `{{triage-label-human}}` `{{triage-label-skip}}` | issue-tracker.md 分诊表 | 扫描后端现有标签 + 问答 | 角色名直译为后端标签名 | 标签在后端存在或装配时创建 |
 | 本地票格式可选段开关 | issue-tracker.md 可选段(段内不留槽) | 由 tracker 路由推导:含本地票 → 装,否则整段删 | 装 | 与 tracker 路由一致 |
-| 执行入口:`{{workflow-entry}}` | AGENTS.md、本表落点 | 由 `{{local-process-dir}}` 与来源 entryName 推导 | `{{local-process-dir}}skills/<entryName>/SKILL.md` | 相对项目路径,与本地面槽同前缀；关闭时仅作显式回退条件 |
+| 执行入口:`{{workflow-entry}}` | AGENTS.md、本表落点 | 按来源 entryName 从宿主项目技能目录推导 | `.agents/skills/<entryName>/SKILL.md` | 相对项目路径,保持在宿主扫描目录；关闭时仅作显式回退条件 |
 | 入口名:`{{workflow-entry-name}}` | workflow-entry.md frontmatter | 读取来源 entryName | 来源记录值 | 与入口目录名一致 |
-| 包落点:`{{workflow-package-dir}}` | workflow-entry.md | 由 `{{local-process-dir}}` 与来源 package 推导,已装时核验实际位置 | `{{local-process-dir}}<package>` | 解析后不越出目标项目,不覆盖外来目录 |
+| 包落点:`{{workflow-package-dir}}` | workflow-entry.md | 将 `{{local-process-dir}}` 与来源 package 按目录段连接,已装时核验实际位置 | `{{local-process-dir}}/<package>` | 解析后不越出目标项目,不覆盖外来目录 |
 | 原版路由:`{{workflow-router}}` | workflow-entry.md | 实际包目录加来源 router | 来源记录值 | 启用时是包内实际存在的文件 |
 
 执行包派生值不增加人工必答项；关闭执行包时仍填写入口路径供回退说明,其余派生值仅用于未装配的本地入口模板。
