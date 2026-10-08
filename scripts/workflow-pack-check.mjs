@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
 const codes = { ready: 0, 'not-installed': 0, missing: 1, conflict: 1, error: 2 };
-const manual = ['ignore_rules', 'host_discovery', 'dependencies', 'typecheck', 'upstream_selftests', 'runtime_control', 'persistent_operation'];
+// stamp_provenance: 印章只判形状、不证内容(语义见 templates/agents/SLOTS.md 印章槽),故不属本件可判定面。
+const manual = ['ignore_rules', 'host_discovery', 'dependencies', 'typecheck', 'upstream_selftests', 'runtime_control', 'persistent_operation', 'stamp_provenance'];
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const fail = (status, code, target) => { throw Object.assign(new Error(code), { status, detail: { code, path: target } }); };
