@@ -30,6 +30,8 @@ jobs:
         run: node scripts/validate.mjs
       - name: 实例自测
         run: node --test scripts/checks/*.test.mjs
+      - name: 执行包核验
+        run: node scripts/workflow-pack-check.mjs --root .
       - name: 模板自测
         run: node --test templates/validator/checks/*.test.mjs
       - name: 装配验收夹具
