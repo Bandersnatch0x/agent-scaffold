@@ -1,0 +1,64 @@
+name: issue-preflight
+
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: 检出
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 装配运行环境
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+      - name: 核对声明并公示候选票
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { issuePreflight } from './scripts/checks/issue-preflight.mjs';
+
+          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          const repo = process.env.GITHUB_REPOSITORY;
+          const [owner, name] = repo.split('/');
+          const api = (...args) => execFileSync('gh', ['api', ...args], { encoding: 'utf8' });
+          const pages = (endpoint, query) => api(endpoint, '--paginate', '--jq', `${query} | @json`)
+            .trim().split('\n').filter(Boolean).flatMap((line) => JSON.parse(line));
+          const current = JSON.parse(api('graphql', '-F', `owner=${owner}`, '-F', `name=${name}`,
+            '-F', `number=${event.issue.number}`, '-f',
+            'query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){body url parent{number repository{nameWithOwner}}}}}'))
+            .data.repository.issue;
+          const selectIssues = '[.[] | select(.pull_request == null) | {number, url: .html_url}]';
+          const siblings = current.parent
+            ? pages(`repos/${current.parent.repository.nameWithOwner}/issues/${current.parent.number}/sub_issues?per_page=100`, selectIssues)
+            : [];
+          const open = pages(`repos/${repo}/issues?state=open&per_page=100`, selectIssues);
+          const candidates = [...siblings, ...open].filter((issue) => issue.url !== current.url);
+          const result = issuePreflight(current.body ?? '', candidates);
+          const marker = `<!-- issue-preflight:${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT} -->`;
+          const comment = `${marker}\n${new Date().toISOString().slice(0, 10)} 既有票核对记录\n\n${result.message}${result.ok ? '' : '\n\n补齐正文后，请重新运行本次失败作业。'}`;
+          const endpoint = `repos/${repo}/issues/${event.issue.number}/comments`;
+          try {
+            const receipt = JSON.parse(api('--method', 'POST', endpoint, '-f', `body=${comment}`));
+            console.log(`评论已发布 ${receipt.html_url}`);
+          } catch (error) {
+            const comments = pages(endpoint, '[.[] | {body, html_url}]');
+            const receipt = comments.find((entry) => entry.body === comment);
+            if (!receipt) throw error;
+            console.log(`已查到评论回执 ${receipt.html_url}`);
+          }
+          console.log(result.message);
+          process.exitCode = result.ok ? 0 : 1;
+          NODE
