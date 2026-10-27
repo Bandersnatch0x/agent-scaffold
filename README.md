@@ -55,6 +55,8 @@ foreach ($n in 'wayfinding-map','requirement-interview','spec-authoring','ticket
 
 这七份在门禁里有一条形态判定:`name` 须为小写 kebab 且与目录名一致,`description` 须为英文且不超过 1024,正文须含「何时使用 / 怎么用 / 边界」三段,不许残留槽位与装配指引。写歪的技能会在交付前被拦下。
 
+还有一条清单一致性判定:上面这条 `foreach` 里的名字必须与 `incubator/` 下实际含 `SKILL.md` 的目录逐一对上,双向报出缺列与多列。增删技能时只改正文里的数目、不改清单,会被拦下。
+
 卸载:`Remove-Item "$env:USERPROFILE\.agents\skills\<名>" -Force`,删 junction 不动目标;另一侧同法。
 
 ## 状态
