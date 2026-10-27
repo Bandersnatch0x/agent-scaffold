@@ -67,6 +67,8 @@ v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与�
 
 门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
 
+门禁守什么不必翻源码:`node scripts/validate.mjs --list` 输出每一条判定的类目、语料下限与所在文件。这份清单由判定件自身导出,加一条判定就多一行,不会与实现走散。`--quick` 是同一个门禁的浅模式,只跑判定不跑判定件自测,给钩子这类秒级场景用。
+
 错题本到期提示 `node scripts/lessons-status.mjs`,只读台账、恒退 0。它列出已达 3 日门槛却还没升级的条目;升级本身仍由人写进规则正文。做成会挂的检查反而会让人习惯性忽略它。
 
 ## 思路参考

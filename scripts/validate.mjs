@@ -17,6 +17,7 @@
  *   默认 = 交付门禁:判定件全部 + 判定件自测全部调度(穷尽面)。
  *   `--quick` = 快检:只跑判定件,不调度自测——供钩子等秒级场景用。
  *   两模式共用同一组判定件与同一套退码语义,只是深度不同:「本地快检 / 全量归门禁」的分工线。
+ * 另有 `--list` 只列判定面就退 0,不跑任何判定;清单由判定件自身导出,不会与实现走散。
  *
  * 退出码:0 = 全绿;1 = 存在违规;2 = 校验器自身故障(件数低于基线、语料低于下限、发现面断言不成立、
  * 判定件自测未全过)。三态可区分是刻意的:自身故障与违规混成一态,会把「门禁坏了」读成「有违规」。
@@ -221,9 +222,37 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
   return { ran: testFiles.length, faults };
 }
 
+/**
+ * 列出判定面:一条判定一行,带类目、语料下限与所在文件。
+ * 门禁守什么不该只能靠翻源码得知;这份清单由判定件自身导出,不会与实现走散。
+ */
+export async function listChecks(checksDir = CHECKS_DIR) {
+  const out = [];
+  for (const entry of checkFilesIn(checksDir).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))) {
+    const mod = await import(pathToFileURL(join(checksDir, entry)).href);
+    for (const c of mod.checks ?? []) {
+      out.push({
+        id: c.id ?? '(无名)',
+        kind: c.kind ?? '(无类目)',
+        floor: c.floor ?? null,
+        file: entry,
+      });
+    }
+  }
+  return out;
+}
+
 async function main() {
   // 顶层兜底:任何未预期异常都必须落到 faults(退 2),绝不能以「非零退出码」冒充「有违规」。
   const quick = process.argv.includes('--quick');
+  if (process.argv.includes('--list')) {
+    const rows = await listChecks();
+    for (const row of rows) {
+      console.log(`${row.id}\t${row.kind}\t语料下限 ${row.floor ?? '-'}\t${row.file}`);
+    }
+    console.log(`${rows.length} 条判定`);
+    return 0;
+  }
   let res;
   try {
     const ctx = createContext();
