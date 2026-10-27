@@ -1,14 +1,37 @@
 // 本仓自加(不在装配模板内):装配件与母版在印章提交下的章节差,纯函数,不做 I/O。
 const STAMP = /<!--\s*scaffold-stamp:\s*agent-scaffold\/(\S+?)@(\S+?)\s*-->/;
+const OPT_OPEN = /^<!--\s*可选段:.+?开\s*-->$/;
+const OPT_CLOSE = /^<!--\s*可选段:.+?关闭\s*-->$/;
+const HEADING = /^##\s+(.+?)\s*$/;
 
 // 只认二级标题。三级标题是节内小节,不构成装配件与母版的对齐单位。
 function titles(text) {
   const out = [];
   for (const line of String(text ?? '').split(/\r?\n/)) {
-    const hit = /^##\s+(.+?)\s*$/.exec(line);
+    const hit = HEADING.exec(line);
     if (hit) out.push(hit[1]);
   }
   return out;
+}
+
+// 可选段内的小节允许整段缺席:装配约定是连同成对标记一起删,留下的反而是缺陷。
+function partition(template) {
+  const required = [];
+  const optional = [];
+  let inside = false;
+  for (const line of String(template ?? '').split(/\r?\n/)) {
+    if (OPT_OPEN.test(line)) {
+      inside = true;
+      continue;
+    }
+    if (OPT_CLOSE.test(line)) {
+      inside = false;
+      continue;
+    }
+    const hit = HEADING.exec(line);
+    if (hit) (inside ? optional : required).push(hit[1]);
+  }
+  return { required, optional };
 }
 
 export function parseStamp(text) {
@@ -19,23 +42,33 @@ export function parseStamp(text) {
 }
 
 export function assemblyDrift(assembled, template) {
-  const want = titles(template);
+  const { required, optional } = partition(template);
   const have = new Set(titles(assembled));
-  const missing = want.filter((title) => !have.has(title));
-  const present = new Set(want);
-  const extra = titles(assembled).filter((title) => !present.has(title));
-  const ok = missing.length === 0;
+  const missing = required.filter((title) => !have.has(title));
+  const optionalOff = optional.filter((title) => !have.has(title));
+  const declared = new Set([...required, ...optional]);
+  const extra = titles(assembled).filter((title) => !declared.has(title));
+  const strayMarkers = String(assembled ?? '')
+    .split(/\r?\n/)
+    .filter((line) => OPT_OPEN.test(line) || OPT_CLOSE.test(line));
+  const ok = missing.length === 0 && strayMarkers.length === 0;
+
   const lines = [];
-  if (ok) {
-    lines.push('母版的全部节都在装配件里。');
-  } else {
-    lines.push(`装配件缺少 ${missing.length} 节。`);
+  if (missing.length) {
+    lines.push(`装配件缺少 ${missing.length} 节必装小节。`);
     lines.push(...missing.map((title) => `- 缺:${title}`));
-    lines.push('按装配参数补齐这些节,不要手改母版去迁就装配件。若该节确实不适用,在装配件里留标题并写明为何不适用,不要让标题消失。');
+    lines.push('按装配参数补齐这些节,不要手改母版去迁就装配件。若该节确实不适用,把它改成可选段再关掉,不要让标题凭空消失。');
   }
+  if (optionalOff.length) {
+    lines.push(`可选段未启用:${optionalOff.join('、')}。这是合法状态,不判失败;启用与否应与装配参数一致。`);
+  }
+  if (strayMarkers.length) {
+    lines.push(`装配件里还留着 ${strayMarkers.length} 条可选段标记,装配时应连同标记一起删净。`);
+  }
+  if (ok) lines.push('必装小节都在。');
   if (extra.length) {
     lines.push('装配件另有母版没有的节,可能是项目自加,不判失败:');
     lines.push(...extra.map((title) => `- 多:${title}`));
   }
-  return { ok, missing, extra, message: lines.join('\n') };
+  return { ok, missing, optionalOff, extra, strayMarkers, message: lines.join('\n') };
 }

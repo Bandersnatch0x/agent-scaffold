@@ -58,7 +58,8 @@ for (const file of mdFiles(target)) {
   }
   const result = assemblyDrift(text, template);
   if (result.ok) {
-    lines.push(`ok   ${shown}  @${stamp.commit}`);
+    const note = result.optionalOff.length ? `  (可选段未启用:${result.optionalOff.join('、')})` : '';
+    lines.push(`ok   ${shown}  @${stamp.commit}${note}`);
     continue;
   }
   drifted += 1;
