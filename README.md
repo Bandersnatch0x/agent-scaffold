@@ -53,6 +53,8 @@ foreach ($n in 'wayfinding-map','requirement-interview','spec-authoring','ticket
 
 按项目分发给别人走另一条路,要动装配路径,见「状态」末段。
 
+这七份在门禁里有一条形态判定:`name` 须为小写 kebab 且与目录名一致,`description` 须为英文且不超过 1024,正文须含「何时使用 / 怎么用 / 边界」三段,不许残留槽位与装配指引。写歪的技能会在交付前被拦下。
+
 卸载:`Remove-Item "$env:USERPROFILE\.agents\skills\<名>" -Force`,删 junction 不动目标;另一侧同法。
 
 ## 状态

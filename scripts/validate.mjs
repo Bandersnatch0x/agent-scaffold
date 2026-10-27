@@ -34,7 +34,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ROOT = process.env.VALIDATE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CHECKS_DIR = process.env.VALIDATE_CHECKS_DIR || join(ROOT, 'scripts', 'checks');
-export const CHECK_FLOOR = 13; // 本仓判定件数(计数的是 checks[] 条目,不是文件数);只增不减
+export const CHECK_FLOOR = 14; // 本仓判定件数(计数的是 checks[] 条目,不是文件数);只增不减
 export const SKIP_DIRS = new Set(['.git', '.scratch', '.agents', 'node_modules']);
 
 // 判定类目闭集五型。类目给逻辑形状,参数给仓情;扩类目须给理由(已有类目能表达的差异一律落参数)。
