@@ -1,6 +1,6 @@
 # agent-scaffold
 
-个人 agent 资产脚手架:承载权威 dev-workflow 模板,提供 /setup 装配工具,把 agent 资产初始化进目标项目。
+个人 agent 资产脚手架:承载权威 dev-workflow 模板,提供 /setup 装配工具,把 agent 资产初始化进目标项目;并在 `incubator/` 孵化流水线各阶段的执行技能。
 
 ## 范围
 
@@ -41,7 +41,7 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Targe
 
 v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与操作配方覆盖默认自主授权及全部任务分支,运行器、连接器、常驻启用和真实自动合并仍须分别实现与验收,不能从文档存在推断可用。
 
-流水线七段里,拷问、成谱、成票、验收四段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。五份都住 `incubator/`,尚未进装配路径与技能发现路径。路由、探路、落码三段仍为空。已成文的技能走毕业迁入成品技能仓,或在后续批次接进 `/setup`。
+流水线七段里,拷问、成谱、成票、落码、验收五段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。六份都住 `incubator/`,尚未进装配路径与技能发现路径。路由、探路两段仍为空。已成文的技能走毕业迁入成品技能仓,或在后续批次接进 `/setup`。
 
 门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
 
