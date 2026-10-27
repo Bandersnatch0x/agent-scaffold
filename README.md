@@ -2,6 +2,14 @@
 
 个人 agent 资产脚手架:承载权威 dev-workflow 模板,提供 /setup 装配工具,把 agent 资产初始化进目标项目;并在 `incubator/` 孵化流水线多数阶段的执行技能。
 
+## 快速开始
+
+按你要做的事挑一条,三条互不依赖。
+
+- **把资产装进某个项目** — 在该项目的代理会话里跑 `/setup agents`。它写根指令、工作流、票据约定,并按需装原版执行包。详见「范围」与「目标项目自动装配」。
+- **在本机挂上流水线技能** — 跑「阶段技能挂载」里的那段 PowerShell,七份技能随 `git pull` 更新,新会话即可见。
+- **改本仓** — 开工前跑 `node scripts/validate.mjs`,提交前再跑一次;它全绿才算交付。想知道它守哪些,加 `--list`。
+
 ## 范围
 
 - `/setup agents` — AGENTS.md 正文 + CLAUDE.md 薄引用 + dev-workflow(带仓库槽位)+ issue-tracker 约定 + 领域文档与任务操作配方 + 默认安装原版执行包
