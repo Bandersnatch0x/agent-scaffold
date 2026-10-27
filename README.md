@@ -1,6 +1,6 @@
 # agent-scaffold
 
-个人 agent 资产脚手架:承载权威 dev-workflow 模板,提供 /setup 装配工具,把 agent 资产初始化进目标项目;并在 `incubator/` 孵化流水线各阶段的执行技能。
+个人 agent 资产脚手架:承载权威 dev-workflow 模板,提供 /setup 装配工具,把 agent 资产初始化进目标项目;并在 `incubator/` 孵化流水线多数阶段的执行技能。
 
 ## 范围
 

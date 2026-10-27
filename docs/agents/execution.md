@@ -1,4 +1,4 @@
-<!-- scaffold-stamp: agent-scaffold/templates/agents/execution.md@041f11c+dirty -->
+<!-- scaffold-stamp: agent-scaffold/templates/agents/execution.md@d977476 -->
 
 # 操作配方与运行契约
 
