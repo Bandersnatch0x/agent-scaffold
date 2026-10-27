@@ -92,11 +92,13 @@ function probe(rel, mutate, expect) {
   assert.match(r.out, expect.match, `[${rel}] 未报出预期内容;输出:\n${r.out}`);
 }
 
-test('判定力:副本上的门禁自身零违规(基准)', () => {
+test('判定力:副本上的门禁自身无故障(基准)', () => {
   const r = gate();
-  assert.equal(r.status, 0, r.out);
-  // 件数写死会随着判定面增长而失效,这里只断言「零违规零故障」
-  assert.match(r.out, /^\d+ checks, 0 failures, 0 faults$/m);
+  // 副本从活仓复制,活仓有违规副本就有。这里若要求零违规,活仓一脏这条自测先挂,
+  // 违规就被算成「校验器自身故障」,退码从 1 变成 2——三态契约恰在最该分清时失效。
+  // 基准只保证门禁自身没坏;违规数由门禁自己报,不自测代报。
+  assert.notEqual(r.status, 2, r.out);
+  assert.match(r.out, /^\d+ checks, \d+ failures, 0 faults$/m);
 });
 
 test('判定力:登记类 —— 未登记槽位', () => {
