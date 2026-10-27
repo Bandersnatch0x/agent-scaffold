@@ -45,7 +45,10 @@ export function parseStamp(text) {
   const hit = STAMP.exec(String(text ?? ''));
   // 未填的槽位是母版自身的形状,不是装配件的印章;用占位符当提交会让比对静默落空。
   if (!hit || hit[2].includes('{{')) return null;
-  return { templatePath: hit[1], commit: hit[2] };
+  // +dirty 是来源标注的修饰,不属于提交名;带着它去取模板永远取不到,会变成假漂移。
+  const raw = hit[2];
+  const dirty = raw.endsWith('+dirty');
+  return { templatePath: hit[1], commit: dirty ? raw.slice(0, -'+dirty'.length) : raw, dirty };
 }
 
 export function assemblyDrift(assembled, template) {

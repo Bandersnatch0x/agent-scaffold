@@ -84,7 +84,12 @@ test('assembly-drift:CRLF 与空输入不炸', () => {
 
 test('stamp:解析出母版路径与提交', () => {
   const parsed = parseStamp('<!-- scaffold-stamp: agent-scaffold/templates/agents/dev-workflow.md@bc4526e -->\n# 开发工作流');
-  assert.deepEqual(parsed, { templatePath: 'templates/agents/dev-workflow.md', commit: 'bc4526e' });
+  assert.deepEqual(parsed, { templatePath: 'templates/agents/dev-workflow.md', commit: 'bc4526e', dirty: false });
+});
+
+test('stamp:+dirty 剥成基础提交并记标记', () => {
+  const parsed = parseStamp('<!-- scaffold-stamp: agent-scaffold/templates/agents/dev-workflow.md@041f11c+dirty -->');
+  assert.deepEqual(parsed, { templatePath: 'templates/agents/dev-workflow.md', commit: '041f11c', dirty: true });
 });
 
 test('stamp:未填槽位的母版与无印章的件都不算印章', () => {

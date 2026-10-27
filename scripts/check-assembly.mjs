@@ -44,6 +44,7 @@ if (!target || !existsSync(target)) {
 
 let drifted = 0;
 let stamped = 0;
+let faults = 0;
 const lines = [];
 
 for (const file of mdFiles(target)) {
@@ -52,27 +53,29 @@ for (const file of mdFiles(target)) {
   if (!stamp) continue;
   stamped += 1;
   const shown = relative(target, file).split(sep).join('/');
+  const tag = stamp.dirty ? `${stamp.commit}+dirty` : stamp.commit;
   const template = templateAt(stamp.commit, stamp.templatePath);
   if (template === null) {
-    drifted += 1;
-    lines.push(`FAIL ${shown}`);
-    lines.push(`  印章指向 ${stamp.templatePath}@${stamp.commit},本仓取不到该提交下的这一件。`);
+    // 取不到模板是本工具自己的问题,不是被检对象的漂移;按故障退 2,免得把工具故障说成违规。
+    faults += 1;
+    lines.push(`FAULT ${shown}`);
+    lines.push(`  印章指向 ${stamp.templatePath}@${tag},本仓取不到该提交下的这一件。`);
     continue;
   }
   const result = assemblyDrift(text, template);
   if (result.ok) {
     const note = result.optionalOff.length ? `  (可选段未启用:${result.optionalOff.join('、')})` : '';
     if (!withContent) {
-      lines.push(`ok   ${shown}  @${stamp.commit}${note}`);
+      lines.push(`ok   ${shown}  @${tag}${note}`);
       continue;
     }
     const content = contentDrift(text, template);
     if (content.ok) {
-      lines.push(`ok   ${shown}  @${stamp.commit}${note}  ${content.message}`);
+      lines.push(`ok   ${shown}  @${tag}${note}  ${content.message}`);
       continue;
     }
     drifted += 1;
-    lines.push(`FAIL ${shown}  @${stamp.commit}  (内容)`);
+    lines.push(`FAIL ${shown}  @${tag}  (内容)`);
     lines.push(`  ${content.message}`);
     for (const m of content.mismatches.slice(0, 10)) {
       lines.push(`  行 ${m.line}`);
@@ -83,7 +86,7 @@ for (const file of mdFiles(target)) {
     continue;
   }
   drifted += 1;
-  lines.push(`FAIL ${shown}  @${stamp.commit}`);
+  lines.push(`FAIL ${shown}  @${tag}`);
   lines.push(...result.message.split('\n').map((line) => `  ${line}`));
 }
 
@@ -92,5 +95,6 @@ if (stamped === 0) {
   process.exit(0);
 }
 console.log(lines.join('\n'));
-console.log(`\n回检 ${stamped} 件,漂移 ${drifted} 件${withContent ? '(章节 + 内容)' : '(仅章节;加 --content 比内容)'}。`);
-process.exit(drifted === 0 ? 0 : 1);
+console.log(`\n回检 ${stamped} 件,漂移 ${drifted} 件,故障 ${faults} 件${withContent ? '(章节 + 内容)' : '(仅章节;加 --content 比内容)'}。`);
+// 三态:有故障优先报 2,工具自己的问题不能被读成被检对象的问题。
+process.exit(faults > 0 ? 2 : drifted === 0 ? 0 : 1);
