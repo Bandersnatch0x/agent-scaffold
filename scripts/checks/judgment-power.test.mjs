@@ -219,13 +219,13 @@ test('判定力:归属类 —— 新文件不属于任何已声明集合', () =>
 });
 
 test('判定力:失败安全 —— 件数棘轮(删件不改基线)', () => {
-  // 删到低于基线为止(件数可能已经高于基线,只删一件不一定触线)
+  // 基线数的是 checks[] 条目,夹具数的是文件,两者不等;按文件数算会得到负数或零,
+  // 负偏移的 slice 会静默删掉几乎全部件而不是报错,夹具就变成了误通过。
   const dir = 'scripts/checks';
-  const total = readdirSync(path(dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs')).length;
-  const victims = readdirSync(path(dir))
-    .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
-    .slice(0, total - CHECK_FLOOR + 1);
-  assert.ok(victims.length > 0, '基线已高于实际件数,夹具失去意义');
+  const files = readdirSync(path(dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
+  const total = files.length;
+  const victims = files.slice(0, Math.max(1, total - CHECK_FLOOR + 1));
+  assert.ok(victims.length > 0, '件数棘轮夹具没有可删的件,失去意义');
   const saved = new Map(victims.map((f) => [f, readFileSync(path(`${dir}/${f}`))]));
   for (const f of victims) rmSync(path(`${dir}/${f}`));
   const r = gate();
