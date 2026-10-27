@@ -83,18 +83,65 @@ export function contentDrift(assembled, template) {
     }
     baseline.push(...segLines);
   }
-  const mismatches = [];
-  const total = Math.max(baseline.length, actual.length);
-  for (let i = 0; i < total; i += 1) {
-    const want = baseline[i] ?? '(无)';
-    const got = actual[i] ?? '(无)';
+  // 逐位比对在整段错位时会把一次删除报成几十处不一致,定位要人工重对齐。
+  // 所以错位时先找重同步点:谁先追上谁,就记成「缺了几行」或「多了几行」。
+  const same = (want, got) => {
     const re = slotPattern(want);
-    if (re ? re.test(got) : want === got) continue;
-    mismatches.push({ line: i + 1, want, got });
+    return re ? re.test(got) : want === got;
+  };
+  const WINDOW = 5;
+  const mismatches = [];
+  let i = 0;
+  let j = 0;
+  while (i < baseline.length && j < actual.length) {
+    if (same(baseline[i], actual[j])) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    let extra = 0;
+    for (let k = 1; k <= WINDOW && j + k < actual.length; k += 1) {
+      if (same(baseline[i], actual[j + k])) {
+        extra = k;
+        break;
+      }
+    }
+    let missing = 0;
+    for (let m = 1; m <= WINDOW && i + m < baseline.length; m += 1) {
+      if (same(baseline[i + m], actual[j])) {
+        missing = m;
+        break;
+      }
+    }
+    if (extra && (!missing || extra <= missing)) {
+      mismatches.push({ kind: 'extra', line: i + 1, want: '(无)', got: actual[j], count: extra });
+      j += extra;
+      continue;
+    }
+    if (missing) {
+      mismatches.push({ kind: 'missing', line: i + 1, want: baseline[i], got: '(无)', count: missing });
+      i += missing;
+      continue;
+    }
+    mismatches.push({ kind: 'changed', line: i + 1, want: baseline[i], got: actual[j], count: 1 });
+    i += 1;
+    j += 1;
+  }
+  if (i < baseline.length) {
+    mismatches.push({ kind: 'missing', line: i + 1, want: baseline[i], got: '(无)', count: baseline.length - i });
+  }
+  if (j < actual.length) {
+    mismatches.push({ kind: 'extra', line: i + 1, want: '(无)', got: actual[j], count: actual.length - j });
   }
   const ok = mismatches.length === 0;
+  const tally = mismatches.reduce((acc, m) => ({ ...acc, [m.kind]: (acc[m.kind] ?? 0) + m.count }), {});
+  const detail = [
+    tally.missing ? `缺 ${tally.missing} 行` : '',
+    tally.extra ? `多 ${tally.extra} 行` : '',
+    tally.changed ? `改 ${tally.changed} 行` : '',
+  ].filter(Boolean).join(',');
   const head = ok
     ? `内容一致:${baseline.length} 行对 ${actual.length} 行。`
-    : `内容不一致:${baseline.length} 行对 ${actual.length} 行,${mismatches.length} 处。槽位按通配处理,其余逐字比。`;
+    : `内容不一致:${baseline.length} 行对 ${actual.length} 行,${mismatches.length} 处(${detail})。槽位按通配处理,其余逐字比。`;
   return { ok, lines: baseline.length, mismatches, message: head };
 }

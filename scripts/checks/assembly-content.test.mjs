@@ -112,6 +112,42 @@ test('content:无标题的可选段按要点是否在来判启用', () => {
   assert.equal(contentDrift(off, headingless).ok, true);
 });
 
+const five = ['## 甲', '- a', '- b', '- c', '- d', '- e'].join('\n');
+
+test('content:删一行只报一处缺行,不报成整段错位', () => {
+  const dropped = ['## 甲', '- a', '- c', '- d', '- e'].join('\n');
+  const result = contentDrift(dropped, five);
+  assert.equal(result.ok, false);
+  assert.equal(result.mismatches.length, 1);
+  assert.equal(result.mismatches[0].kind, 'missing');
+  assert.equal(result.mismatches[0].count, 1);
+  assert.match(result.message, /1 处\(缺 1 行\)/);
+});
+
+test('content:连删三行合并成一处', () => {
+  const dropped = ['## 甲', '- a', '- e'].join('\n');
+  const result = contentDrift(dropped, five);
+  assert.equal(result.mismatches.length, 1);
+  assert.equal(result.mismatches[0].kind, 'missing');
+  assert.equal(result.mismatches[0].count, 3);
+});
+
+test('content:多出一行只报一处多行', () => {
+  const added = ['## 甲', '- a', '- b', '- x', '- c', '- d', '- e'].join('\n');
+  const result = contentDrift(added, five);
+  assert.equal(result.mismatches.length, 1);
+  assert.equal(result.mismatches[0].kind, 'extra');
+  assert.match(result.message, /多 1 行/);
+});
+
+test('content:改一行报成改,不误判成缺或多', () => {
+  const changed = ['## 甲', '- a', '- b', '- C', '- d', '- e'].join('\n');
+  const result = contentDrift(changed, five);
+  assert.equal(result.mismatches.length, 1);
+  assert.equal(result.mismatches[0].kind, 'changed');
+  assert.match(result.message, /改 1 行/);
+});
+
 test('content:(按后端填) 也算占位,随装配替换', () => {
   const tpl = '## 后端\n- 建票:(按后端填)\n- 关票:(按后端填)';
   const filled = '## 后端\n- 建票:写本地文件\n- 关票:置为 closed';

@@ -78,7 +78,8 @@ for (const file of mdFiles(target)) {
     lines.push(`FAIL ${shown}  @${tag}  (内容)`);
     lines.push(`  ${content.message}`);
     for (const m of content.mismatches.slice(0, 10)) {
-      lines.push(`  行 ${m.line}`);
+      const label = m.kind === 'missing' ? '缺' : m.kind === 'extra' ? '多' : '改';
+      lines.push(`  行 ${m.line} ${label}${m.count > 1 ? ` ${m.count} 行` : ''}`);
       lines.push(`    母版: ${m.want}`);
       lines.push(`    装配: ${m.got}`);
     }
