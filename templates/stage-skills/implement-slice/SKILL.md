@@ -2,6 +2,7 @@
 name: implement-slice
 description: "Implement one approved ticket through a short feedback loop: a verification entry built before the edit, a test that fails first, the smallest change that makes it pass, and a handoff to a review in another context. Use when a ticket is approved and the code change starts, or when a bug needs reproducing before fixing. Not for cutting tickets, and not for reviewing your own work."
 ---
+<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/implement-slice/SKILL.md@{{template-commit}} -->
 
 # 落码
 

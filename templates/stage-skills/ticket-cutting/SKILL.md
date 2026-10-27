@@ -2,6 +2,7 @@
 name: ticket-cutting
 description: "Cut a spec into vertical slices that each cross every layer, can be demoed alone, fit one fresh context, and declare their blocking edges. Use after a spec exists and before implementation starts. Not for writing the spec, and not for implementing it."
 ---
+<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/ticket-cutting/SKILL.md@{{template-commit}} -->
 
 # 成票
 

@@ -11,7 +11,7 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 | 子命令 | 装什么 |
 | --- | --- |
-| `/setup agents` | 代理规则件:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md`、`issue-tracker.md`、`domain.md` 与 `execution.md`；默认安装原版执行包及项目入口,二者属于本地面 |
+| `/setup agents` | 代理规则件:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md`、`issue-tracker.md`、`domain.md` 与 `execution.md`；七份阶段技能整目录复制进 `.agents/skills/`；默认安装原版执行包及项目入口,二者属于本地面 |
 | `/setup skill <name>` | skill 骨架(单技能目录) |
 | `/setup plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
 | `/setup validator` | 机械校验器:调度壳 + 判定件(按登记表裁剪规则逐件装配,兼作目标仓交付门禁) |
@@ -116,13 +116,15 @@ argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
 
 落点文档目录不存在则创建。
 
+阶段技能随本轮一并落地:把模板源 `templates/stage-skills/` 下的七个目录**整目录复制**到 `<项目根>/.agents/skills/<name>/`。它们无槽位、无装配指引、无可选段,唯一动作是把各 `SKILL.md` 印章行里的 `{{template-commit}}` 换成开场印章值;登记口径见 `templates/stage-skills/SLOTS.md`。落点属本地面,与 `{{local-process-dir}}` 同一处理、受同一条忽略规则覆盖,不进提交建议;目标已有同名目录按拒装报告,不覆盖。
+
 ### 8. 交付自检与报告
 
 - 操作配方与工作流指针成对存在,授权内自主取舍和人工硬门的存量冲突已逐项处理。执行包另外报告来源完整、入口就绪、宿主发现、依赖与实际工具测试的结果；包存在不等于运行器、连接器、后台任务或自动合并已启用。
 
 - **外部名自扫**:本仓生成的规则正文继续使用自研措辞；真实命令名只住命令绑定表。外部依赖原版、许可证及安装回执保留原名并留在本地面，不把它们混入产品模板正文扫描;
 - 残留扫描:本仓生成的规则与入口无残留 `{{` 槽位、无残留「装配指引」注释；不对原版外部包做槽位替换或文案重写;
-- 报告装配结果清单:每件标注 已装配 / 已最新 / 待确认未批 / 差异即止,或快速失败原因;另单列一行 忽视规则(已存在 / 已补 / 未批)。
+- 报告装配结果清单:每件标注 已装配 / 已最新 / 待确认未批 / 差异即止,或快速失败原因;阶段技能单列一行按 `已装配 n/7` 报;另单列一行 忽视规则(已存在 / 已补 / 未批)。
 
 ## /setup skill <name>
 

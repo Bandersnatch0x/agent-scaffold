@@ -1,6 +1,6 @@
 # agent-scaffold
 
-个人 agent 资产脚手架:承载权威 dev-workflow 模板,提供 /setup 装配工具,把 agent 资产初始化进目标项目;并在 `incubator/` 孵化流水线多数阶段的执行技能。
+个人 agent 资产脚手架:承载权威 dev-workflow 模板与流水线各阶段的执行技能,提供 /setup 装配工具,把 agent 资产初始化进目标项目。
 
 ## 快速开始
 
@@ -12,7 +12,7 @@
 
 ## 范围
 
-- `/setup agents` — AGENTS.md 正文 + CLAUDE.md 薄引用 + dev-workflow(带仓库槽位)+ issue-tracker 约定 + 领域文档与任务操作配方 + 默认安装原版执行包
+- `/setup agents` — AGENTS.md 正文 + CLAUDE.md 薄引用 + dev-workflow(带仓库槽位)+ issue-tracker 约定 + 领域文档与任务操作配方 + 七份阶段技能(复制进 `.agents/skills/`)+ 默认安装原版执行包
 - `/setup skill <name>` — skill 骨架
 - `/setup plugin <name>` — plugin 骨架
 
@@ -22,10 +22,10 @@
 
 | 落点 | 装什么 |
 | --- | --- |
-| `templates/` | 装配母版:根指令、工作流、票据约定、技能与插件骨架、校验器模板 |
+| `templates/` | 装配母版:根指令、工作流、票据约定、阶段技能、技能与插件骨架、校验器模板 |
 | `docs/agents/` | 本仓自身的规则正文:工作流、票据、领域文档、执行配方 |
 | `scripts/` | 机械门禁:调度壳与判定件、装配链验收、已装配项目的回检入口、错题本到期提示 |
-| `incubator/` | 孵化中的技能。先在出生地打磨,成熟后毕业迁入成品技能仓 |
+| `incubator/` | 孵化区残留:只剩 `workflow-view/` 的冻结普查快照;阶段技能已迁出 |
 | `.agents/` | 本地面,永不提交:研究、工作票据、错题本、验收记录与过程记录 |
 
 `templates/` 是母版,`docs/agents/` 是本仓自己的实例,两者由门禁的防漂移判定对齐。改母版必须连登记表一起改。
@@ -47,11 +47,11 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Targe
 
 ## 阶段技能挂载
 
-流水线的阶段技能住 `incubator/`,要在新会话里可用,同样用 junction 挂进宿主技能目录:
+流水线的阶段技能住 `templates/stage-skills/`,要在新会话里可用,同样用 junction 挂进宿主技能目录:
 
 ```powershell
 foreach ($n in 'wayfinding-map','requirement-interview','spec-authoring','ticket-cutting','implement-slice','acceptance-review','delivery-closeout') {
-  $t = "D:\code_space\agent-scaffold\incubator\$n"
+  $t = "D:\code_space\agent-scaffold\templates\stage-skills\$n"
   New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\$n" -Target $t
   New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\$n" -Target "$env:USERPROFILE\.agents\skills\$n"
 }
@@ -59,11 +59,13 @@ foreach ($n in 'wayfinding-map','requirement-interview','spec-authoring','ticket
 
 这是本机全局挂载:挂上后所有项目的新会话都能看到,技能正文随 `git pull` 更新。同一台机器上换仓只改上面这一行的目标路径。
 
-按项目分发给别人走另一条路,要动装配路径,见「状态」末段。
+旧挂载若仍指 `incubator\<名>`,先按下面的卸载命令删掉再跑这段循环,不要直接重跑——路径已迁,旧 junction 会指向空目录。
+
+按项目分发给别人不必手工挂载:`/setup agents` 会把七份阶段技能整目录复制进该项目的 `.agents/skills/`。
 
 这七份在门禁里有一条形态判定:`name` 须为小写 kebab 且与目录名一致,`description` 须为英文且不超过 1024,正文须含「何时使用 / 怎么用 / 边界」三段,不许残留槽位与装配指引。写歪的技能会在交付前被拦下。
 
-还有一条清单一致性判定:上面这条 `foreach` 里的名字必须与 `incubator/` 下实际含 `SKILL.md` 的目录逐一对上,双向报出缺列与多列。增删技能时只改正文里的数目、不改清单,会被拦下。
+还有一条清单一致性判定:上面这条 `foreach` 里的名字必须与 `templates/stage-skills/` 下实际含 `SKILL.md` 的目录逐一对上,双向报出缺列与多列。增删技能时只改正文里的数目、不改清单,会被拦下。
 
 卸载:`Remove-Item "$env:USERPROFILE\.agents\skills\<名>" -Force`,删 junction 不动目标;另一侧同法。
 
@@ -71,7 +73,7 @@ foreach ($n in 'wayfinding-map','requirement-interview','spec-authoring','ticket
 
 v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与操作配方覆盖默认自主授权及全部任务分支,运行器、连接器、常驻启用和真实自动合并仍须分别实现与验收,不能从文档存在推断可用。
 
-流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。七份住 `incubator/`,已按上一节挂进本机技能目录,新会话可见;尚未进装配路径,目标项目不会因 `/setup` 自动获得。只剩路由一段为空,它是一张判断表,继续留在 `docs/agents/dev-workflow.md` 的进入规则里,不做成技能。已成文的技能走毕业迁入成品技能仓,或在后续批次接进 `/setup`。
+流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。七份已从孵化区迁入 `templates/stage-skills/`:母版一份,本机挂载与 `/setup agents` 两个消费者,`/setup` 会把它们整目录复制进目标项目的 `.agents/skills/`,目标项目不再需要手工挂载。只剩路由一段为空,它是一张判断表,继续留在 `docs/agents/dev-workflow.md` 的进入规则里,不做成技能。改技能只改母版一处,不再保留第二份正文。
 
 门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
 

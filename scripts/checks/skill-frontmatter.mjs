@@ -1,12 +1,14 @@
 // 本仓自加(不在装配模板内):孵化技能的形态判定。
 // 技能的 frontmatter 是路由依据,写歪等于技能失联;三段正文缺一段,就没有执行结构可循。
 export const config = {
-  scope: 'incubator/',
+  // 技能母版已迁入装配路径:孵化区(未毕业的骨架)与 templates/stage-skills/(阶段技能)两处都受本件辖制
+  scopes: ['incubator/', 'templates/stage-skills/'],
   sections: ['何时使用', '怎么用', '边界'],
   nameRe: /^[a-z0-9]+(-[a-z0-9]+)*$/,
   descMax: 1024,
   cjk: /[\u4e00-\u9fff]/,
 };
+const SKILL_FILE = /^(?:incubator|templates\/stage-skills)\/[^/]+\/SKILL\.md$/;
 
 function frontmatter(text) {
   const all = String(text ?? '').split(/\r?\n/);
@@ -29,8 +31,8 @@ export const checks = [
     kind: 'structural',
     hint: '按 templates/skill/SKILL.md 的槽位规则补齐:name 用 kebab 小写,description 英文且不超过 1024,正文含 何时使用 / 怎么用 / 边界,不留槽位与装配指引',
     floor: 5,
-    face: ['incubator/'],
-    discover: (ctx) => ctx.files(/^incubator\/[^/]+\/SKILL\.md$/),
+    face: ['templates/stage-skills/'],
+    discover: (ctx) => ctx.files(SKILL_FILE),
     run(ctx, corpus) {
       const { sections, nameRe, descMax, cjk } = ctx.config;
       const out = [];
@@ -46,7 +48,7 @@ export const checks = [
           out.push({ file, loc: 1, msg: 'frontmatter 缺少 name' });
         } else if (!nameRe.test(name) || name.length > 64) {
           out.push({ file, loc: 1, msg: `name「${name}」不合规:须为小写 kebab,不以连字符起止,不出现连续连字符,长度不超过 64` });
-        } else if (!file.endsWith(`incubator/${name}/SKILL.md`)) {
+        } else if (file.split('/').at(-2) !== name) {
           out.push({ file, loc: 1, msg: `name「${name}」与目录名不一致;目录名必须与 name 相同,否则装配后路由不到` });
         }
         const desc = field(block, 'description');
@@ -62,7 +64,9 @@ export const checks = [
             out.push({ file, loc: 1, msg: `正文缺少「${section}」段` });
           }
         }
-        if (/\{\{[^}]+\}\}/.test(text)) {
+        // 印章行按语法带 {@{{template-commit}}};它是模板出处注记,不是未填槽位,判残留时先剔掉该行。
+        const body = text.split('\n').filter((line) => !line.includes('scaffold-stamp:')).join('\n');
+        if (/\{\{[^}]+\}\}/.test(body)) {
           out.push({ file, loc: 1, msg: '残留 {{槽位}};技能正文装配后不应带槽位' });
         }
         if (/装配指引/.test(text)) {

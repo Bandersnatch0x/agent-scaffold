@@ -16,6 +16,8 @@ const TPL = join(REPO, 'templates');
 const TEMP = realpathSync(tmpdir());
 const STRUCTURAL_FLOOR = 3;
 const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md', 'docs/agents/execution.md'];
+// 阶段技能:随 agents 装配整目录复制进本地面技能目录,无槽位,只填印章
+const STAGE_SKILLS = ['wayfinding-map', 'requirement-interview', 'spec-authoring', 'ticket-cutting', 'implement-slice', 'acceptance-review', 'delivery-closeout'];
 // 宿主配置目录名是**环境事实**,从模板目录读出来——本件不写它的字面量(写了就是产品内容里的外部名)。
 // 宿主目录取法:排序后断言**恰有一个**——取 [0] 在多宿主模板下会静默选错对象(readdir 顺序不保证)。
 const HOST_DIRS = readdirSync(join(TPL, 'hooks/host')).sort();
@@ -57,7 +59,10 @@ const V = {
   '{{triage-label-skip}}': 'wontfix',
   '{{template-commit}}': SHA,
 };
-for (const k of ['routing', 'wayfinding', 'grilling', 'spec', 'tickets', 'implement', 'review', 'nudge', 'debate']) V[`{{cmd-${k}}}`] = '手动';
+for (const k of ['routing', 'nudge', 'debate']) V[`{{cmd-${k}}}`] = '手动';
+// 六段阶段行的绑定值取自随装配落地的同名阶段技能(与 dev-workflow.md 的默认值一致)
+const STAGE_BINDING = { wayfinding: 'wayfinding-map', grilling: 'requirement-interview', spec: 'spec-authoring', tickets: 'ticket-cutting', implement: 'implement-slice', review: 'acceptance-review' };
+for (const [k, name] of Object.entries(STAGE_BINDING)) V[`{{cmd-${k}}}`] = `\`${name}\``;
 
 /** 装配一份 md 模板:填槽 → 删装配指引注释 → 关掉未启用的可选段 → 盖印章。 */
 function assemble(md, { dropMultiAgent = true, dropLocalTickets = true } = {}) {
@@ -124,6 +129,11 @@ function assembleTarget(root) {
   const fragment = JSON.parse(readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'hooks.fragment.json'), 'utf8'));
   writes += writeChanged(root, `${HOST_DIR}/settings.local.json`, JSON.stringify(fragment, null, 2) + '\n');
   writes += writeChanged(root, '.gitignore', `.scratch/\n.agents/\n${HOST_DIR}/settings.local.json\n${HOST_DIR}/guard-command\n`);
+  // 阶段技能:整目录复制进本地面技能目录;唯一装配动作是把 SKILL.md 印章行的槽位填成本次模板执行值
+  for (const name of STAGE_SKILLS) {
+    const text = readFileSync(join(TPL, 'stage-skills', name, 'SKILL.md'), 'utf8').replaceAll('{{template-commit}}', SHA);
+    writes += writeChanged(root, `.agents/skills/${name}/SKILL.md`, text);
+  }
   return writes + assembleValidator(root);
 }
 
@@ -167,6 +177,15 @@ check('印章落位:全部装配件均带本模板源印章', stamped.length ===
 const body = readAll(agentsFiles).join('\n');
 check('残留扫描:无未填槽位', !/\{\{[a-z0-9-]+\}\}/.test(body));
 check('残留扫描:无装配指引注释', !/装配指引/.test(body));
+
+// 判据一(续):阶段技能整目录落位、印章已填、无残留槽位
+const stageTexts = STAGE_SKILLS.map((name) => {
+  const rel = `.agents/skills/${name}/SKILL.md`;
+  return existsSync(join(A, rel)) ? readFileSync(join(A, rel), 'utf8') : '';
+});
+const stageStamped = stageTexts.filter((t) => t.includes('scaffold-stamp: agent-scaffold/templates/stage-skills/') && t.includes(`@${SHA}`)).length;
+check('阶段技能落位:七份逐一复制且印章已填', stageStamped === STAGE_SKILLS.length, `${stageStamped}/${STAGE_SKILLS.length}`);
+check('阶段技能无残留槽位', !/\{\{[a-z0-9-]+\}\}/.test(stageTexts.join('\n')));
 
 // 判据二:项目面 / 本地面归属
 const status = git(A, ['status', '--porcelain', '-uall']).stdout;

@@ -10,12 +10,13 @@ export const checks = [
   {
     id: 'readme-skill-list',
     kind: 'registry',
-    hint: '增删孵化技能时同步 README「阶段技能挂载」里的 foreach 清单;只改数目不算改',
+    hint: '增删阶段技能时同步 README「阶段技能挂载」里的 foreach 清单与目标路径(模板已迁 templates/stage-skills/);只改数目不算改',
     floor: 5,
-    face: ['incubator/'],
-    discover: (ctx) => ctx.files(/^incubator\/[^/]+\/SKILL\.md$/),
+    face: ['templates/stage-skills/'],
+    discover: (ctx) => ctx.files(/^(?:incubator|templates\/stage-skills)\/[^/]+\/SKILL\.md$/),
     run(ctx, corpus) {
-      const actual = [...new Set(corpus.map((f) => f.split('/')[1]))].sort();
+      // 目录名是技能名:孵化区取第二段,模板族取 SKILL.md 的上一级,两者都用末段前一节
+      const actual = [...new Set(corpus.map((f) => f.split('/').at(-2)))].sort();
       const readme = ctx.lines('README.md');
       const start = readme.findIndex((line) => /foreach \(\$n in /.test(line));
       if (start < 0) {

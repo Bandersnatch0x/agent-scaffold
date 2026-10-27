@@ -2,6 +2,7 @@
 name: spec-authoring
 description: "Turn an already-settled requirement into a written spec a fresh session can execute: problem, solution, user stories, implementation decisions, testing seams, out of scope, further notes. Use after the tradeoffs are settled and before tickets exist. Not for gathering requirements, and not for cutting tickets."
 ---
+<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/spec-authoring/SKILL.md@{{template-commit}} -->
 
 # 成谱
 

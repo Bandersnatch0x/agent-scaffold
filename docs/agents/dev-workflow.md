@@ -119,17 +119,18 @@
 
 ## 依赖与命令绑定
 
-- 阶段命令与横切机制由使用者环境提供,不随本仓分发;某行未绑定时,按流水线表「职责」列手工执行等价步骤,流水线顺序不变。
+- 探路、拷问、成谱、成票、落码、验收六段的执行载体**随本仓分发**:`templates/stage-skills/` 下七份阶段技能在装配时整目录复制进目标项目的 `.agents/skills/<name>/`。阶段名与技能名对照:探路 → `wayfinding-map`、拷问 → `requirement-interview`、成谱 → `spec-authoring`、成票 → `ticket-cutting`、落码 → `implement-slice`、验收 → `acceptance-review`;验收之后的收尾为 `delivery-closeout`。
+- 路由与两机制(检验追问 / 决策点辩论)仍由使用者环境提供,不随本仓分发;某行未绑定时,按流水线表「职责」列手工执行等价步骤,流水线顺序不变。
 - 票据后端命令明细只住同目录 `issue-tracker.md`,不进本表与 `AGENTS.md`。
 
 | 阶段 / 机制 | 绑定命令 |
 | --- | --- |
 | 路由 | 手动 |
-| 探路 | `/wayfinder` |
-| 拷问 | `/grilling` |
-| 成谱 | `/to-spec` |
-| 成票 | `/to-tickets` |
-| 落码 | 手动 |
-| 验收 | 手动 |
+| 探路 | `wayfinding-map` |
+| 拷问 | `requirement-interview` |
+| 成谱 | `spec-authoring` |
+| 成票 | `ticket-cutting` |
+| 落码 | `implement-slice` |
+| 验收 | `acceptance-review` |
 | 检验追问 | `/discernment-nudge` |
 | 决策点辩论 | `/roundtable-debate` |

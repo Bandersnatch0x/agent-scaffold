@@ -2,6 +2,7 @@
 name: requirement-interview
 description: "Interview one decision at a time until a requirement's goal, scope and tradeoffs are settled, then stop before any code is written. Use when a request arrives as one sentence, when two readers could implement it differently, or when a plan needs stress-testing before build. Not for requirements whose decisions are already settled, and not for writing the spec itself."
 ---
+<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/requirement-interview/SKILL.md@{{template-commit}} -->
 
 # 拷问
 

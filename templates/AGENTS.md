@@ -11,9 +11,11 @@
 
 ## 登记表各管各的范围
 
-四张登记表（`SLOTS.md`、`agents/SLOTS.md`、`validator/SLOTS.md`、`hooks/SLOTS.md`）各自声明自己管哪块地；
+四张**槽位**登记表（`SLOTS.md`、`agents/SLOTS.md`、`validator/SLOTS.md`、`hooks/SLOTS.md`）各自声明自己管哪块地；
 谁属于哪张表由**表自己声明**，不靠目录前缀猜。新增一个资产族要动四处声明式配置
 （登记条目 / 归属集合 / 印章面 / 件数基线），细则见校验器登记表的「门禁联动」节。
+`stage-skills/SLOTS.md` 是第五张表，但**无槽位**：它只声明装配面与印章面，不进槽位登记判定，
+新增这类族只动归属集合与印章面两处。
 
 ## 禁项
 
