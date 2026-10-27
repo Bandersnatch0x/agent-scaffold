@@ -37,11 +37,29 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Targe
 - 证据门(#7 裁决):若某宿主新会话不识别 junction 目录下的技能,降级为实体副本——删 junction 后 `cp -r` 同源目录,更新用同一组命令重拷。
 - 卸载:`(Get-Item "$env:USERPROFILE\.agents\skills\setup").Delete()`(junction 删除不动目标)。
 
+## 阶段技能挂载
+
+流水线的阶段技能住 `incubator/`,要在新会话里可用,同样用 junction 挂进宿主技能目录:
+
+```powershell
+foreach ($n in 'wayfinding-map','requirement-interview','spec-authoring','ticket-cutting','implement-slice','acceptance-review','delivery-closeout') {
+  $t = "D:\code_space\agent-scaffold\incubator\$n"
+  New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\$n" -Target $t
+  New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\$n" -Target "$env:USERPROFILE\.agents\skills\$n"
+}
+```
+
+这是本机全局挂载:挂上后所有项目的新会话都能看到,技能正文随 `git pull` 更新。同一台机器上换仓只改上面这一行的目标路径。
+
+按项目分发给别人走另一条路,要动装配路径,见「状态」末段。
+
+卸载:`Remove-Item "$env:USERPROFILE\.agents\skills\<名>" -Force`,删 junction 不动目标;另一侧同法。
+
 ## 状态
 
 v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与操作配方覆盖默认自主授权及全部任务分支,运行器、连接器、常驻启用和真实自动合并仍须分别实现与验收,不能从文档存在推断可用。
 
-流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。七份都住 `incubator/`,尚未进装配路径与技能发现路径。只剩路由一段为空,它是一张判断表,继续留在 `docs/agents/dev-workflow.md` 的进入规则里,不做成技能。已成文的技能走毕业迁入成品技能仓,或在后续批次接进 `/setup`。
+流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。七份住 `incubator/`,已按上一节挂进本机技能目录,新会话可见;尚未进装配路径,目标项目不会因 `/setup` 自动获得。只剩路由一段为空,它是一张判断表,继续留在 `docs/agents/dev-workflow.md` 的进入规则里,不做成技能。已成文的技能走毕业迁入成品技能仓,或在后续批次接进 `/setup`。
 
 门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
 
