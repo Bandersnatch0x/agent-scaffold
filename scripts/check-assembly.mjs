@@ -1,11 +1,13 @@
 // 本仓自加(不在装配模板内):装配件回检入口。只读,不改目标项目,不自动升级。
-// 用法:node scripts/check-assembly.mjs <目标项目路径>
+// 用法:node scripts/check-assembly.mjs <目标项目路径> [--content]
+// 默认只比章节(--content 加上后逐行比内容,槽位按通配)。
 // 退码:0 无漂移 / 1 有漂移 / 2 工具自身故障。
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assemblyDrift, parseStamp } from './checks/assembly-drift.mjs';
+import { contentDrift } from './checks/assembly-content.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP = new Set(['node_modules', '.git', '.scratch', '.agents', 'dist', 'build']);
@@ -33,9 +35,10 @@ function templateAt(commit, templatePath) {
   }
 }
 
-const target = process.argv[2];
+const withContent = process.argv.includes('--content');
+const target = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 if (!target || !existsSync(target)) {
-  console.error('用法:node scripts/check-assembly.mjs <目标项目路径>');
+  console.error('用法:node scripts/check-assembly.mjs <目标项目路径> [--content]');
   process.exit(2);
 }
 
@@ -59,7 +62,24 @@ for (const file of mdFiles(target)) {
   const result = assemblyDrift(text, template);
   if (result.ok) {
     const note = result.optionalOff.length ? `  (可选段未启用:${result.optionalOff.join('、')})` : '';
-    lines.push(`ok   ${shown}  @${stamp.commit}${note}`);
+    if (!withContent) {
+      lines.push(`ok   ${shown}  @${stamp.commit}${note}`);
+      continue;
+    }
+    const content = contentDrift(text, template);
+    if (content.ok) {
+      lines.push(`ok   ${shown}  @${stamp.commit}${note}  ${content.message}`);
+      continue;
+    }
+    drifted += 1;
+    lines.push(`FAIL ${shown}  @${stamp.commit}  (内容)`);
+    lines.push(`  ${content.message}`);
+    for (const m of content.mismatches.slice(0, 10)) {
+      lines.push(`  行 ${m.line}`);
+      lines.push(`    母版: ${m.want}`);
+      lines.push(`    装配: ${m.got}`);
+    }
+    if (content.mismatches.length > 10) lines.push(`  …另有 ${content.mismatches.length - 10} 处未展开`);
     continue;
   }
   drifted += 1;
@@ -72,5 +92,5 @@ if (stamped === 0) {
   process.exit(0);
 }
 console.log(lines.join('\n'));
-console.log(`\n回检 ${stamped} 件,漂移 ${drifted} 件。`);
+console.log(`\n回检 ${stamped} 件,漂移 ${drifted} 件${withContent ? '(章节 + 内容)' : '(仅章节;加 --content 比内容)'}。`);
 process.exit(drifted === 0 ? 0 : 1);

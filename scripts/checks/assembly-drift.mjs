@@ -1,7 +1,14 @@
 // 本仓自加(不在装配模板内):装配件与母版在印章提交下的章节差,纯函数,不做 I/O。
 const STAMP = /<!--\s*scaffold-stamp:\s*agent-scaffold\/(\S+?)@(\S+?)\s*-->/;
-const OPT_OPEN = /^<!--\s*可选段:.+?开\s*-->$/;
-const OPT_CLOSE = /^<!--\s*可选段:.+?关闭\s*-->$/;
+
+// 可选段标记的语法只有这一处定义;内容级比对也从这里取,免得两份正则各改各的。
+export const OPTIONAL_MARKER = {
+  open: /^<!--\s*可选段:.+?开\s*-->$/,
+  close: /^<!--\s*可选段:.+?关闭\s*-->$/,
+};
+
+const OPT_OPEN = OPTIONAL_MARKER.open;
+const OPT_CLOSE = OPTIONAL_MARKER.close;
 const HEADING = /^##\s+(.+?)\s*$/;
 
 // 只认二级标题。三级标题是节内小节,不构成装配件与母版的对齐单位。
