@@ -1,8 +1,8 @@
 ---
-name: acceptance-review
+name: gate
 description: "Gate a delivery on independent evidence: a revert test that fails without the change, a standards axis and a spec axis reviewed in separate contexts, and an explicit record of what was not run. Use before calling work done, before handing it to someone else, or when the same agent built and tested it. Not for writing the spec, cutting tickets, or fixing what the review finds."
 ---
-<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/acceptance-review/SKILL.md@{{template-commit}} -->
+<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/gate/SKILL.md@{{template-commit}} -->
 
 # 验收
 

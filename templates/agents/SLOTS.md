@@ -59,7 +59,7 @@
 | 装配文档落点:`{{agents-doc-dir}}` | AGENTS.md 开工前指针与验收段、本表文件清单 | 扫描既有布局(如已有约定的代理文档目录)+ 问答 | `docs/agents` | 目录存在或装配时创建 |
 | 产物目录名:`{{temp-dir}}`、`{{persist-dir}}` | AGENTS.md 工作规则、dev-workflow.md 全量测试纪律、execution.md 证据落点 | 反向提炼优先:扫描到既有产物目录约定则采既有;无则问答 | `.agent/tmp/`(入 .gitignore)、`.agent/keep/`(仅兜底无约定的新仓) | 两值不同;根级合计不超过既有杂项 + 1 |
 | 本地面落点:`{{local-process-dir}}` | AGENTS.md 产物两分第二条、issue-tracker.md「个人面与项目面」、execution.md 运行状态 | 反向提炼优先:扫描既有本地个人面约定(已忽略的个人目录)则采既有;无则问答 | `.agents/` | 非空;装配时同轮确保该目录已入忽略规则(未入则合倨式补一条,逐文件批准) |
-| 命令绑定表:`{{cmd-routing}}` `{{cmd-wayfinding}}` `{{cmd-grilling}}` `{{cmd-spec}}` `{{cmd-tickets}}` `{{cmd-implement}}` `{{cmd-review}}` `{{cmd-nudge}}` `{{cmd-debate}}` | dev-workflow.md 依赖段 | 问答(列用户环境实际命令;六段阶段行默认取随装配落地的阶段技能名) | 阶段技能名(探路 → `wayfinding-map`、拷问 → `requirement-interview`、成谱 → `spec-authoring`、成票 → `ticket-cutting`、落码 → `implement-slice`、验收 → `acceptance-review`);路由与两机制为「手动」 | 命令在用户环境存在,或为随装配落地的阶段技能名,或值为「手动」 |
+| 命令绑定表:`{{cmd-routing}}` `{{cmd-wayfinding}}` `{{cmd-grilling}}` `{{cmd-spec}}` `{{cmd-tickets}}` `{{cmd-implement}}` `{{cmd-review}}` `{{cmd-nudge}}` `{{cmd-debate}}` | dev-workflow.md 依赖段 | 问答(列用户环境实际命令;六段阶段行默认取随装配落地的阶段技能名) | 阶段技能名(探路 → `chart`、拷问 → `drill`、成谱 → `charter`、成票 → `slice`、落码 → `build`、验收 → `gate`);路由与两机制为「手动」 | 命令在用户环境存在,或为随装配落地的阶段技能名,或值为「手动」 |
 | triage 标签映射列:`{{triage-label-pending}}` `{{triage-label-info}}` `{{triage-label-agent}}` `{{triage-label-human}}` `{{triage-label-skip}}` | issue-tracker.md 分诊表 | 扫描后端现有标签 + 问答 | 角色名直译为后端标签名 | 标签在后端存在或装配时创建 |
 | 本地票格式可选段开关 | issue-tracker.md 可选段(段内不留槽) | 由 tracker 路由推导:含本地票 → 装,否则整段删 | 装 | 与 tracker 路由一致 |
 | 执行入口:`{{workflow-entry}}` | AGENTS.md、本表落点 | 按来源 entryName 从宿主项目技能目录推导 | `.agents/skills/<entryName>/SKILL.md` | 相对项目路径,保持在宿主扫描目录；关闭时仅作显式回退条件 |

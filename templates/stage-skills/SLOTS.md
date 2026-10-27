@@ -9,13 +9,13 @@
 
 | 阶段 | 技能名 | 说明 |
 | --- | --- | --- |
-| 探路 | `wayfinding-map` | 边界不清或依赖未明时先建图 |
-| 拷问 | `requirement-interview` | 一次问一个决策,问清再停 |
-| 成谱 | `spec-authoring` | 把已定需求写成可执行的谱 |
-| 成票 | `ticket-cutting` | 切成可独立验收的垂直切片 |
-| 落码 | `implement-slice` | 先建验证入口,再做最小修改 |
-| 验收 | `acceptance-review` | 只出裁决,双轴独立 |
-| 交付沉淀 | `delivery-closeout` | 发布顺序、回滚路径与交接 |
+| 探路 | `chart` | 边界不清或依赖未明时先建图 |
+| 拷问 | `drill` | 一次问一个决策,问清再停 |
+| 成谱 | `charter` | 把已定需求写成可执行的谱 |
+| 成票 | `slice` | 切成可独立验收的垂直切片 |
+| 落码 | `build` | 先建验证入口,再做最小修改 |
+| 验收 | `gate` | 只出裁决,双轴独立 |
+| 交付沉淀 | `ship` | 发布顺序、回滚路径与交接 |
 
 路由一段没有对应技能:它是一张判断表,继续住 `docs/agents/dev-workflow.md` 的进入规则,不做成技能。
 
@@ -31,13 +31,13 @@
 
 | 模板 | 装配落点 |
 | --- | --- |
-| `templates/stage-skills/wayfinding-map/SKILL.md` | `<项目根>/.agents/skills/wayfinding-map/SKILL.md` |
-| `templates/stage-skills/requirement-interview/SKILL.md` | `<项目根>/.agents/skills/requirement-interview/SKILL.md` |
-| `templates/stage-skills/spec-authoring/SKILL.md` | `<项目根>/.agents/skills/spec-authoring/SKILL.md` |
-| `templates/stage-skills/ticket-cutting/SKILL.md` | `<项目根>/.agents/skills/ticket-cutting/SKILL.md` |
-| `templates/stage-skills/implement-slice/SKILL.md` | `<项目根>/.agents/skills/implement-slice/SKILL.md` |
-| `templates/stage-skills/acceptance-review/SKILL.md` | `<项目根>/.agents/skills/acceptance-review/SKILL.md` |
-| `templates/stage-skills/delivery-closeout/SKILL.md` | `<项目根>/.agents/skills/delivery-closeout/SKILL.md` |
+| `templates/stage-skills/chart/SKILL.md` | `<项目根>/.agents/skills/chart/SKILL.md` |
+| `templates/stage-skills/drill/SKILL.md` | `<项目根>/.agents/skills/drill/SKILL.md` |
+| `templates/stage-skills/charter/SKILL.md` | `<项目根>/.agents/skills/charter/SKILL.md` |
+| `templates/stage-skills/slice/SKILL.md` | `<项目根>/.agents/skills/slice/SKILL.md` |
+| `templates/stage-skills/build/SKILL.md` | `<项目根>/.agents/skills/build/SKILL.md` |
+| `templates/stage-skills/gate/SKILL.md` | `<项目根>/.agents/skills/gate/SKILL.md` |
+| `templates/stage-skills/ship/SKILL.md` | `<项目根>/.agents/skills/ship/SKILL.md` |
 | `templates/stage-skills/SLOTS.md` | 不装配(登记表) |
 
 落点是**本地面**:与 `{{local-process-dir}}` 同一处理,受同一条忽略规则覆盖,不进提交建议。

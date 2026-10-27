@@ -50,7 +50,7 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Targe
 流水线的阶段技能住 `templates/stage-skills/`,要在新会话里可用,同样用 junction 挂进宿主技能目录:
 
 ```powershell
-foreach ($n in 'wayfinding-map','requirement-interview','spec-authoring','ticket-cutting','implement-slice','acceptance-review','delivery-closeout') {
+foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
   $t = "D:\code_space\agent-scaffold\templates\stage-skills\$n"
   New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\$n" -Target $t
   New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\$n" -Target "$env:USERPROFILE\.agents\skills\$n"

@@ -1,8 +1,8 @@
 ---
-name: wayfinding-map
+name: chart
 description: "Turn work too large for one session into a reviewable map: an overview ticket holding decisions, fog and notes, sub-tickets attached by ownership edges, and blocking edges that declare order. Use when the boundary of a delivery is unclear or dependencies decide the sequence. Not for cutting an already-specified plan into slices, and not for implementing anything."
 ---
-<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/wayfinding-map/SKILL.md@{{template-commit}} -->
+<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/chart/SKILL.md@{{template-commit}} -->
 
 # 探路
 

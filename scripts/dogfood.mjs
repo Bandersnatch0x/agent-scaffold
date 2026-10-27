@@ -17,7 +17,7 @@ const TEMP = realpathSync(tmpdir());
 const STRUCTURAL_FLOOR = 3;
 const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md', 'docs/agents/execution.md'];
 // 阶段技能:随 agents 装配整目录复制进本地面技能目录,无槽位,只填印章
-const STAGE_SKILLS = ['wayfinding-map', 'requirement-interview', 'spec-authoring', 'ticket-cutting', 'implement-slice', 'acceptance-review', 'delivery-closeout'];
+const STAGE_SKILLS = ['chart', 'drill', 'charter', 'slice', 'build', 'gate', 'ship'];
 // 宿主配置目录名是**环境事实**,从模板目录读出来——本件不写它的字面量(写了就是产品内容里的外部名)。
 // 宿主目录取法:排序后断言**恰有一个**——取 [0] 在多宿主模板下会静默选错对象(readdir 顺序不保证)。
 const HOST_DIRS = readdirSync(join(TPL, 'hooks/host')).sort();
@@ -61,7 +61,7 @@ const V = {
 };
 for (const k of ['routing', 'nudge', 'debate']) V[`{{cmd-${k}}}`] = '手动';
 // 六段阶段行的绑定值取自随装配落地的同名阶段技能(与 dev-workflow.md 的默认值一致)
-const STAGE_BINDING = { wayfinding: 'wayfinding-map', grilling: 'requirement-interview', spec: 'spec-authoring', tickets: 'ticket-cutting', implement: 'implement-slice', review: 'acceptance-review' };
+const STAGE_BINDING = { wayfinding: 'chart', grilling: 'drill', spec: 'charter', tickets: 'slice', implement: 'build', review: 'gate' };
 for (const [k, name] of Object.entries(STAGE_BINDING)) V[`{{cmd-${k}}}`] = `\`${name}\``;
 
 /** 装配一份 md 模板:填槽 → 删装配指引注释 → 关掉未启用的可选段 → 盖印章。 */

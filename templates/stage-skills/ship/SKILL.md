@@ -1,8 +1,8 @@
 ---
-name: delivery-closeout
+name: ship
 description: "Close out a verified change: an ordered release plan with a rollback path, a handoff document written for a fresh session, and the lessons worth keeping. Use after acceptance passes and before the work is merged, released, or handed to someone else, and mid-task when work spans sessions. Not for verifying the work, and not for deciding whether to merge."
 ---
-<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/delivery-closeout/SKILL.md@{{template-commit}} -->
+<!-- scaffold-stamp: agent-scaffold/templates/stage-skills/ship/SKILL.md@{{template-commit}} -->
 
 # 交付沉淀
 

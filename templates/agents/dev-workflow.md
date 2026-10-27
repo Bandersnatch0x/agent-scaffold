@@ -130,7 +130,7 @@
 
 ## 依赖与命令绑定
 
-- 探路、拷问、成谱、成票、落码、验收六段的执行载体**随本仓分发**:七份阶段技能在装配时整目录复制进目标项目的 `.agents/skills/<name>/`。阶段名与技能名对照:探路 → `wayfinding-map`、拷问 → `requirement-interview`、成谱 → `spec-authoring`、成票 → `ticket-cutting`、落码 → `implement-slice`、验收 → `acceptance-review`;验收之后的收尾为 `delivery-closeout`。
+- 探路、拷问、成谱、成票、落码、验收六段的执行载体**随本仓分发**:七份阶段技能在装配时整目录复制进目标项目的 `.agents/skills/<name>/`。阶段名与技能名对照:探路 → `chart`、拷问 → `drill`、成谱 → `charter`、成票 → `slice`、落码 → `build`、验收 → `gate`;验收之后的收尾为 `ship`。
 - 路由与两机制(检验追问 / 决策点辩论)仍由使用者环境提供,不随本仓分发;某行未绑定时,按流水线表「职责」列手工执行等价步骤,流水线顺序不变。
 - 票据后端命令明细只住同目录 `issue-tracker.md`,不进本表与 `AGENTS.md`。
 
