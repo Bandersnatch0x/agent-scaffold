@@ -10,6 +10,20 @@
 
 只管 agent 资产;代码级项目模板出界。成品 skill 托管与多 CLI 安装归 agent-skills 仓,本仓管「装配」。
 
+## 仓库导览
+
+| 落点 | 装什么 |
+| --- | --- |
+| `templates/` | 装配母版:根指令、工作流、票据约定、技能与插件骨架、校验器模板 |
+| `docs/agents/` | 本仓自身的规则正文:工作流、票据、领域文档、执行配方 |
+| `scripts/` | 机械门禁:调度壳与判定件、装配链验收、已装配项目的回检入口 |
+| `incubator/` | 孵化中的技能。先在出生地打磨,成熟后毕业迁入成品技能仓 |
+| `.agents/` | 本地面,永不提交:研究、工作票据、错题本与过程记录 |
+
+`templates/` 是母版,`docs/agents/` 是本仓自己的实例,两者由门禁的防漂移判定对齐。改母版必须连登记表一起改。
+
+`.agents/lessons.md` 是错题本:同一条教训要在 3 个不同日子的复盘里出现,才从台账升进规则正文。同一日重复多次只记一次。台账是本地面产物,不随仓分发。
+
 ## 安装(/setup 技能挂载)
 
 技能与模板同住本仓,junction 挂进双 CLI 技能目录,`git pull` 即完成全量更新。PowerShell 单行(无需管理员;类 Unix 终端的 `ln -s` 在本机退化成复制,勿用):
@@ -27,7 +41,9 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Targe
 
 v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与操作配方覆盖默认自主授权及全部任务分支,运行器、连接器、常驻启用和真实自动合并仍须分别实现与验收,不能从文档存在推断可用。
 
-门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`。
+流水线七段里,拷问、成谱、成票、验收四段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。五份都住 `incubator/`,尚未进装配路径与技能发现路径。路由、探路、落码三段仍为空。已成文的技能走毕业迁入成品技能仓,或在后续批次接进 `/setup`。
+
+门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
 
 ## 思路参考
 
