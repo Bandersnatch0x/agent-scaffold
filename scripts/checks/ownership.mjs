@@ -16,6 +16,7 @@ export const config = {
     'validator 资产模板': 'templates/validator/',
     '钩子资产模板': 'templates/hooks/',
     阶段技能模板: 'templates/stage-skills/',
+    运行辅助资产模板: 'templates/runtime/',
     装配技能: 'skills/',
     门禁脚本: 'scripts/',
     工作流与工单入口: '.github/',

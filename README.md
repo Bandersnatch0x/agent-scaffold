@@ -13,6 +13,7 @@
 ## 范围
 
 - `/setup agents` — AGENTS.md 正文 + CLAUDE.md 薄引用 + dev-workflow(带仓库槽位)+ issue-tracker 约定 + 领域文档与任务操作配方 + 七份阶段技能(复制进 `.agents/skills/`)+ 默认安装原版执行包
+- `/setup runtime` — 运行辅助资产族:准入评估与平台观察器默认装,条件合并执行器须单独明确开启
 - `/setup skill <name>` — skill 骨架
 - `/setup plugin <name>` — plugin 骨架
 
@@ -22,9 +23,9 @@
 
 | 落点 | 装什么 |
 | --- | --- |
-| `templates/` | 装配母版:根指令、工作流、票据约定、阶段技能、技能与插件骨架、校验器模板 |
+| `templates/` | 装配母版:根指令、工作流、票据约定、阶段技能、技能与插件骨架、校验器与运行辅助资产模板 |
 | `docs/agents/` | 本仓自身的规则正文:工作流、票据、领域文档、执行配方 |
-| `scripts/` | 机械门禁:调度壳与判定件、装配链验收、已装配项目的回检入口、错题本到期提示 |
+| `scripts/` | 机械门禁与运行辅助实现:调度壳、判定件、观察器、条件执行器、装配链验收和回检入口 |
 | `incubator/` | 孵化区残留:只剩 `workflow-view/` 的冻结普查快照;阶段技能已迁出 |
 | `.agents/` | 本地面,永不提交:研究、工作票据、错题本、验收记录与过程记录 |
 
@@ -74,6 +75,7 @@ foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
 v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与操作配方覆盖默认自主授权及全部任务分支,运行器、连接器、常驻启用和真实自动合并仍须分别实现与验收,不能从文档存在推断可用。
 
 流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。七份已从孵化区迁入 `templates/stage-skills/`:母版一份,本机挂载与 `/setup agents` 两个消费者,`/setup` 会把它们整目录复制进目标项目的 `.agents/skills/`,目标项目不再需要手工挂载。只剩路由一段为空,它是一张判断表,继续留在 `docs/agents/dev-workflow.md` 的进入规则里,不做成技能。改技能只改母版一处,不再保留第二份正文。
+运行辅助资产已定稿为 `templates/runtime/` 族,但仍需由实现票接入 `/setup runtime` 与目标仓真实验收;本仓现有运行层代码不能从其存在推断为已装配。
 
 门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
 

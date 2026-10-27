@@ -1,66 +1,55 @@
-# 原版执行包装配
+# Workflow Package Installation
 
-由 agents 装配流程调用。默认启用,用户明确“只装规则/不装执行包”时跳过。本节负责安装原版和项目入口,不启动后台、连接器或真实合并,也不改变全局技能目录。
+This reference is used by `/setup agents` when the pinned workflow package is enabled. It does not start services, connectors, or real merges.
 
-## 1. 读取唯一来源
+## Source
 
-读取**模板源** README 的 `[workflow-source]` 定义与 `workflow-package` 标记下 JSON,不是目标项目 README。来源引用与 JSON 记录必须各自唯一,重复或相互矛盾时停止。源记录含 package、ref、subdir、entryName、router。ref 必须是完整固定提交；package 与 entryName 必须是单个安全目录名,subdir/router 必须是包内相对路径。缺失、格式非法或越界即停止,不猜最新版本或替换来源。
+Read the unique `[workflow-source]` reference and `workflow-package` JSON block from the template source README. Require a full commit SHA, safe package names, and package-relative paths. Stop on missing, duplicate, malformed, or conflicting metadata.
 
-从来源记录与主流程第 5 步已确认的本地面槽 `{{local-process-dir}}` 派生,下文以 `<local>` 代指该值。路径按目录段连接,不依赖槽值末尾斜杠；发现目录与项目入口保持在宿主扫描的项目技能目录：
+Derive these paths from the configured local process directory:
 
-- 包目录：目标根 `<local>/<package>/`。
-- 发现目录：目标根 `.agents/skills/<package>/`,指向包的 `skills/`。
-- 项目入口：目标根 `.agents/skills/<entryName>/SKILL.md`。
-- 回执：目标根 `<local>/<package>-installation.json`。
+- Package: `<local>/<package>/`
+- Discovery: `.agents/skills/<package>/`
+- Project entry: `.agents/skills/<entryName>/SKILL.md`
+- Receipt: `<local>/<package>-installation.json`
 
-这些落点是本地面。目标根、目录本身和链接目标都要核验真实绝对路径；`<local>`、`.agents` 等父目录若跳出目标项目,未经明确批准不向它写入。回执中的路径也不直接信任,必须重新做相同检查。
+Resolve every path under the target project. Reject absolute paths, traversal, broken links, and targets that escape the project.
 
-## 2. 盘点,先决定是否需要获取
+## Inventory
 
-逐件确认包、入口、发现方式和回执,然后再决定是否联网：
+Before downloading, check the package directory, receipt, project entry, discovery links, and ignore rules.
 
-| 状态 | 动作 |
-| --- | --- |
-| 固定版本一致,受管文件哈希、入口、发现方式与忽略规则都一致 | 原版与入口零写入,不再联网取包；依赖只检查状态,缺失才补 |
-| 包完整,但发现入口或项目入口缺失 | 只准备缺件；入口旧版或自著内容先提差异,不覆盖 |
-| 已有可验证的逐技能链接 | 保留它们；不再添加重复容器,不删除其他技能 |
-| 已有不同版本或受管文件已改 | 保留并报告差异,升级须另获批准,不自动换版本 |
-| 缺回执、回执旧版或安装未完成 | 用固定来源清单核验；不能确认归属就报告待确认,不把目录存在当成功 |
-| 目标路径被另一份内容或链接占用 | 报告冲突,不改名挪走用户文件、不强删 |
+- Matching fixed version, hashes, entry, discovery, and ignore rules: report ready without writing or downloading.
+- Missing package pieces: prepare only missing pieces.
+- Existing foreign or modified content: report the diff and stop.
+- Missing or incomplete receipt: do not infer success from directory presence.
+- Conflicting paths or links: stop without deleting or renaming user content.
 
-本地面文件不套用“必须 git tracked”的项目面前置门。明确属于用户的入口/配置仍要逐文件批准。安装状态与规则文档版本分别判断：规则印章全新不能跳过包状态检查,原版已存在也不能跳过入口检查。
+## Prepare
 
-## 3. 准备完整原版
+Prefer a verified cache for the same source and commit. Otherwise use the host installation or Git capability to obtain the fixed commit. Do not substitute a branch tip, empty package, or a different source when offline.
 
-优先复用**已核验**为同一来源与固定提交的完整缓存；不能直接拷贝模板仓任意 `.agents` 工作目录。没有可验证缓存才用宿主现有安装能力或 Git 获取固定提交的完整 subdir。可以复用技能安装器,但只下载叶技能不算完整包,还须保留原始许可、agents、automations、文档和脚本等所有已跟踪文件。
+Copy only tracked source files. Keep the package license, router, agents, automations, documentation, and scripts. Do not copy `.git`, caches, dependencies, development artifacts, or secrets. Do not rewrite upstream text or model names.
 
-获取和核验先在独立临时目录完成。源网络不可达、固定提交取不到或必要文件缺失时,报告阻塞,不悄悄用分支最新值、空壳包或另一来源代替。包已完整时,离线复跑应仍能判定就绪。
+Dependencies are separate from package files. Install only in the package working directory, using the lockfile and disabled lifecycle scripts. Record runtime versions, dependency paths, lockfile hashes, and the exact offline verification command.
 
-使用固定提交的原始文件字节，获取时禁用换行转换或从提交对象还原；不要把检出时的行尾转换当成上游修改。根据固定提交生成受管原版文件清单与哈希；核验包清单、许可证、router、技能文件及其本地引用。只安装来源已跟踪内容,不复制开发缓存、`.git`、依赖目录或密钥。原版不替换槽位、不改文案、不改模型型号。
+## Publish and Recover
 
-依赖不是原版文件。默认在宿主已具备所需运行时时准备包的本地依赖，仅在包自己的目录按锁文件安装并禁用生命周期脚本。依赖已就绪则不重复安装。不安装或改写全局工具。缺运行时只记录工具未就绪,不得伪报类型检查或后台运行通过。从包内依赖清单确定实际工作目录，不只检查包根。回执记录工作目录、依赖目录、清单与锁文件哈希、运行时版本，以及使用现有依赖离线复跑的命令；复核不得触发安装或生命周期脚本。
+Before writing, list every new or changed path, including the receipt, entry, links, and ignore rules. Record expected source hashes with an `installing` receipt. Publish the project entry only after the package and hashes are verified. Mark the receipt `complete` only after all checks finish.
 
-## 4. 批准、发布与恢复
+Container-directory discovery is not verified by this repository. New installs should use individually verified skill links. A target host may choose a container link only after a real new-session discovery check records host version, target path, and the discovered skill set.
 
-在写目标前一次列出所有将新建或改动的路径,包含回执、项目入口及 `.gitignore`。既有治理/配置文件的差异按主技能规则获批。检查本地面忽略规则；只补本次受管的包、容器链接、入口和回执路径,若父目录已被忽略则不重复补。保留目标原有跟踪或忽略约定,不能用一条宽泛规则隐藏其他人的技能。
+On interruption, restore only missing paths proven to belong to the installation receipt. Stop on any byte mismatch. Do not report incomplete installation as success.
 
-发布前保存受管路径、来源和期望哈希的安装记录,以 installing 标识未完成状态；全部核验结束才标 complete。
+## Acceptance
 
-执行顺序：先完成原版复制和哈希核验,再建立技能发现方式,最后写本仓生成的项目入口。入口来自 `templates/agents/workflow-entry.md`,填入实际包目录、router、入口名和模板印章。项目入口不是原版,单独记录其内容哈希。
+Report these layers separately:
 
-新装优先一个容器目录链接指向包的 `skills/`；当前支持该发现方式的宿主已经过实际验证。验证记录见模板源议题 #41 的验收记录；此结论仅覆盖记录中的宿主版本和隔离目标。其他宿主须检查真实发现结果,不能只比目录数量；缺少自动发现接口时明确标未验证,仍可以由根规则按文件指针读取。现有逐技能链接验证正确则保留,不为了换布局制造修改。
+- Package completeness and fixed-source hashes.
+- Project entry content and hash.
+- Host discovery and the exact discovered skill set.
+- Repeat-run zero-write behavior.
+- Dependencies, type checks, package tests, runtime control, and persistent operation.
+- Unverified items and the evidence that would be needed.
 
-目录链接只允许指向按第 3 节完成来源、固定提交和受管文件哈希核验的本项目包目录。若链接冲突或创建失败,停止并报告,不生成声称入口已就绪的规则。只补缺件,不替换外来链接。使用本机文件 API,不跨 shell 拼接删除或移动。
-
-中断后只恢复缺失且能证明属于安装记录的内容；现有字节与期望不同则停止并提差异。需要回退时只处理本次新建且重新核对过真实路径的对象,保留证据和用户存量。未完成包不能被报告为安装成功。
-
-## 5. 分层验收并返回主流程
-
-- **原版完整**：固定版本与所有受管原版哈希匹配,许可证和引用文件存在。
-- **项目入口**：实例无残留槽,指向本项目已安装 router,没有把模板仓的绝对路径或项目名带入目标。
-- **技能发现**：按实际宿主重扫,核对来源路径与预期技能集合；不把全局同名技能算作本项目安装成功。
-- **重复运行**：再次盘点应零写入、无重新下载；临时断网不影响已就绪判断。
-- **工具能力**：依赖、类型、自测、实际控制、持久运行分别报告。工具失败可以记录为能力未就绪,不能把安装成功扩大为全部自动化已启用。回执逐项保存本次退出码、结果与证据；原版自测失败须保留失败数量和用例，缺证据标未验证，历史结论不删除或冒充本次实测。
-- **安全失败**：目标冲突、外来内容、包不完整和无缓存的离线情况都不产生伪成功；无未批准覆盖,没有全局配置变动。
-
-回执至少保留来源URL/固定提交/包目录/受管文件哈希/入口哈希/发现方式/完成状态及未验证项。原版原有工具失败不通过改写源码或跳过测试抹掉。主流程据此填写 workflow-entry、workflow-entry-name、workflow-package-dir、workflow-router 四个派生槽,然后才完成默认 agents 装配。
+A package being present does not prove that its runner, connector, background process, or merge executor is enabled.

@@ -15,6 +15,7 @@ permissions: {}
 jobs:
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -30,8 +31,8 @@ jobs:
         run: node scripts/validate.mjs
       - name: 实例自测
         run: node --test scripts/checks/*.test.mjs
-      - name: 执行包核验
-        run: node scripts/workflow-pack-check.mjs --root .
+      - name: 执行包状态核验（未安装为本仓本地面提示）
+        run: node scripts/workflow-pack-check.mjs --root . --allow-not-installed
       - name: 模板自测
         run: node --test templates/validator/checks/*.test.mjs
       - name: 装配验收夹具

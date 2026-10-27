@@ -1,4 +1,7 @@
 // 本仓自加:无外部副作用的准入评估入口;输出不能替代真实平台复查或执行授权。
+import { createHmac, sign, verify } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+
 const MAX_INPUT_BYTES = 1024 * 1024;
 const MAX_OBSERVATION_AGE_MS = 60_000;
 const actions = new Set(['read', 'edit', 'commit', 'push', 'record', 'open-pr', 'watch', 'merge', 'run']);
@@ -15,9 +18,53 @@ const date = (value) => {
   return Number.isFinite(time) && new Date(time).toISOString() === value ? time : null;
 };
 
-function assess(input) {
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function authorizationMac(payload, secret) {
+  if (typeof secret !== 'string' || secret.length < 16) return null;
+  return createHmac('sha256', secret).update(canonical(payload)).digest('hex');
+}
+
+export function authorizationPayload(input) {
+  return {
+    method: input.method ?? 'squash',
+    request: input.request,
+    grant: input.grant,
+    run: input.run,
+    snapshot: input.snapshot,
+    evidence: input.evidence,
+  };
+}
+
+export function createAuthorization(input, privateKey) {
+  if (!privateKey) return null;
+  const payload = authorizationPayload(input);
+  const signature = sign(null, Buffer.from(canonical(payload)), privateKey).toString('base64');
+  return { version: 2, algorithm: 'ed25519', payload, signature };
+}
+
+export function verifyAuthorization(authorization, publicKey) {
+  if (!authorization || authorization.version !== 2 || authorization.algorithm !== 'ed25519' || !record(authorization.payload) || typeof authorization.signature !== 'string' || !publicKey) return null;
+  let signature;
+  try { signature = Buffer.from(authorization.signature, 'base64'); } catch { return null; }
+  if (!verify(null, Buffer.from(canonical(authorization.payload)), publicKey, signature)) return null;
+  return authorization.payload;
+}
+
+export function assess(input, publicKey = process.env.AGENT_SCAFFOLD_AUTH_PUBLIC_KEY) {
   if (!record(input) || !record(input.request) || !record(input.grant) || !record(input.run)) return result('invalid', 'input_shape');
+  const signed = verifyAuthorization(input.authorization, publicKey);
+  if (!signed) return result('unknown', 'authorization_unavailable');
+  if (canonical(signed) !== canonical(authorizationPayload(input))) return result('invalid', 'authorization_mismatch');
   const { request: q, grant: g, run } = input;
+  const method = input.method ?? 'squash';
+  if (!['merge', 'squash', 'rebase'].includes(method)) return result('invalid', 'method_invalid');
   if (!text(q.runId) || !repo(q.repo) || !text(q.taskId) || q.action !== 'merge' || !Number.isSafeInteger(q.pr) || q.pr < 1) return result('invalid', 'request_shape');
   if (!text(g.runId) || !repo(g.repo) || !strings(g.taskIds) || !strings(g.actions) || !strings(g.holds)) return result('invalid', 'grant_shape');
   if (!g.actions.every((action) => actions.has(action)) || !g.holds.every((action) => action === '*' || actions.has(action)) || (g.stopWhen !== undefined && !text(g.stopWhen))) return result('invalid', 'grant_shape');
@@ -32,7 +79,7 @@ function assess(input) {
   if (!run.leaseCurrent) return result('blocked', 'lease_lost');
   const expires = g.expiresAt === undefined ? null : date(g.expiresAt);
   if (g.expiresAt !== undefined && expires === null) return result('invalid', 'grant_time_invalid');
-  if (expires === null && !text(g.stopWhen)) return result('invalid', 'grant_unbounded');
+  if (expires === null) return result('invalid', 'grant_unbounded');
   if (expires !== null && expires <= Date.now()) return result('blocked', 'grant_expired');
   const { snapshot: p, evidence: e } = input;
   if (!record(p) || p.repo !== q.repo || p.pr !== q.pr) return result('blocked', 'snapshot_target_mismatch');
@@ -80,6 +127,7 @@ function assess(input) {
   return result('eligible', 'preflight_passed', {
     pin: { repo: q.repo, pr: q.pr, headSha: p.headSha, baseSha: p.baseSha },
     next: ['refresh_platform', 'conditional_write'],
+    authorization: input.authorization,
   });
 }
 
@@ -94,16 +142,19 @@ async function readInput() {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
+async function main() {
 let output;
 if (process.argv.length === 3 && process.argv[2] === '--help') {
   console.log([
     '标准输入接收 request / grant / run / snapshot / evidence;仅评估,不读平台、不执行合并。',
+    'authorization:受信控制面用 Ed25519 私钥签发的 claims 回执;本入口只用 AGENT_SCAFFOLD_AUTH_PUBLIC_KEY 验签。',
     'request: runId/repo/taskId/action=merge/pr; grant: runId/repo/taskIds/actions/targets[{taskId,pr}]/holds/expiresAt或stopWhen。',
     'run: runId/revoked/paused/budgetExceeded/leaseCurrent/stopReached; holds只接受动作名或*。',
     'snapshot: repo/pr/state/headSha/baseSha/authorId/checkedAt/isDraft/mergeable/mergeState/protection/checks/reviews。',
     'protection: known/satisfied/enforcesCurrentBase; checks: known/required/results[{name,state,headSha}]; reviews: known/unresolved/decision。',
     'evidence: runId/taskId/repo/pr/headSha/baseSha/verifierId/verdict/unresolved/expiresAt/refs;字段类型见公开入口测试。',
-    '输入上限1MiB,时间采用带毫秒的UTC格式,观察不超过60秒;输入来源真实性必须由受信调用者保证。',
+    '输入上限1MiB,时间采用带毫秒的UTC格式,观察不超过60秒;候选通过还必须带受信控制面授权回执。',
+    '授权回执由受信控制面用私钥签发;本入口只用 AGENT_SCAFFOLD_AUTH_PUBLIC_KEY 验签,不持有签发私钥。',
     '退出码:0 候选通过,2 输入非法,3 阻塞,4 未知,5 已观察到合并。通过后仍需即时平台复查与条件写入。',
   ].join('\n'));
 } else {
@@ -115,3 +166,6 @@ if (process.argv.length === 3 && process.argv[2] === '--help') {
   process.stdout.write(`${JSON.stringify(output)}\n`);
   process.exitCode = codes[output.state];
 }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

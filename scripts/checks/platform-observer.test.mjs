@@ -1,12 +1,16 @@
 // 本仓自加:平台观察器自测——形状面与失败关闭路径。全部走真实进程/真实评估入口,不依赖网络。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createAuthorization } from '../automation-policy.mjs';
 import { buildSnapshot, observe, runCli } from '../platform-observer.mjs';
 
 const observer = fileURLToPath(new URL('../platform-observer.mjs', import.meta.url));
 const policy = fileURLToPath(new URL('../automation-policy.mjs', import.meta.url));
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const AUTH_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
 
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -43,7 +47,11 @@ function evaluate(snapshot) {
     snapshot,
     evidence: { runId: 'run-1', taskId: 'task-1', repo: REQUEST.repo, pr: REQUEST.pr, headSha: snapshot.headSha, baseSha: snapshot.baseSha, verifierId: 'actor:2', verdict: 'pass', unresolved: 0, expiresAt: FUTURE, refs: ['receipt:7'] },
   };
-  const r = spawnSync(process.execPath, [policy], { input: JSON.stringify(input), encoding: 'utf8', timeout: 5000 });
+  input.authorization = createAuthorization(input, privateKey);
+  const r = spawnSync(process.execPath, [policy], {
+    input: JSON.stringify(input), encoding: 'utf8', timeout: 5000,
+    env: { ...process.env, AGENT_SCAFFOLD_AUTH_PUBLIC_KEY: AUTH_PUBLIC_KEY },
+  });
   assert.equal(r.error, undefined);
   return { exit: r.status, value: JSON.parse(r.stdout) };
 }

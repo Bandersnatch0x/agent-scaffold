@@ -1,14 +1,19 @@
 // 本仓自加:通过真实标准输入/输出验证准入评估,不依赖内部函数。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createAuthorization } from '../automation-policy.mjs';
 
 const entry = fileURLToPath(new URL('../automation-policy.mjs', import.meta.url));
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const AUTH_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const future = '2099-01-01T00:00:00.000Z';
-const sample = () => ({
+const sample = () => {
+  const input = {
   request: { runId: 'run-1', repo: 'example/repo', taskId: 'task-1', action: 'merge', pr: 7 },
   grant: { runId: 'run-1', repo: 'example/repo', taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: 7 }], expiresAt: future, holds: [] },
   run: { runId: 'run-1', revoked: false, paused: false, budgetExceeded: false, leaseCurrent: true, stopReached: false },
@@ -21,9 +26,17 @@ const sample = () => ({
   },
   evidence: { runId: 'run-1', taskId: 'task-1', repo: 'example/repo', pr: 7, headSha: head, baseSha: base,
     verifierId: 'actor:2', verdict: 'pass', unresolved: 0, expiresAt: future, refs: ['receipt:7'] },
-});
+  };
+  input.authorization = createAuthorization(input, privateKey);
+  return input;
+};
 function invoke(input) {
-  const result = spawnSync(process.execPath, [entry], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', timeout: 5_000 });
+  if (typeof input !== 'string' && input?.request) input.authorization = createAuthorization(input, privateKey);
+  const result = spawnSync(process.execPath, [entry], {
+    input: typeof input === 'string' ? input : JSON.stringify(input),
+    encoding: 'utf8', timeout: 5_000,
+    env: { ...process.env, AGENT_SCAFFOLD_AUTH_PUBLIC_KEY: AUTH_PUBLIC_KEY },
+  });
   assert.equal(result.error, undefined);
   return { exit: result.status, value: JSON.parse(result.stdout), stderr: result.stderr };
 }
@@ -38,11 +51,24 @@ test('准入:仅看守授权不能扩张为合并', () => {
 test('准入:完整且当前的独立验收只产生候选通过,不执行合并', () => {
   const result = invoke(sample());
   assert.equal(result.exit, 0);
-  assert.deepEqual(result.value, {
-    state: 'eligible', reason: 'preflight_passed', evaluationOnly: true, performed: [],
-    pin: { repo: 'example/repo', pr: 7, headSha: head, baseSha: base },
-    next: ['refresh_platform', 'conditional_write'],
+  assert.equal(result.value.state, 'eligible');
+  assert.equal(result.value.reason, 'preflight_passed');
+  assert.equal(result.value.evaluationOnly, true);
+  assert.deepEqual(result.value.performed, []);
+  assert.deepEqual(result.value.pin, { repo: 'example/repo', pr: 7, headSha: head, baseSha: base });
+  assert.deepEqual(result.value.next, ['refresh_platform', 'conditional_write']);
+  assert.equal(result.value.authorization.version, 2);
+  assert.equal(result.value.authorization.algorithm, 'ed25519');
+  assert.ok(result.value.authorization.signature);
+});
+
+test('准入:没有受信授权密钥时不得产生可执行候选', () => {
+  const result = spawnSync(process.execPath, [entry], {
+    input: JSON.stringify(sample()), encoding: 'utf8', timeout: 5_000,
+    env: { ...process.env, AGENT_SCAFFOLD_AUTH_PUBLIC_KEY: '' },
   });
+  assert.equal(result.status, 4);
+  assert.equal(JSON.parse(result.stdout).reason, 'authorization_unavailable');
 });
 
 test('准入:请求与验收不能把任务授权移到另一份 PR', () => {
@@ -121,9 +147,7 @@ test('准入:明确没有必需检查不同于查询未知', () => {
 
 test('准入:只有终止谓词时使用明确的运行事实', () => {
   const input = sample(); delete input.grant.expiresAt; input.grant.stopWhen = 'all-targets-finished';
-  assert.equal(invoke(input).value.state, 'eligible');
-  input.run.stopReached = true;
-  assert.equal(invoke(input).value.state, 'blocked');
+  assert.equal(invoke(input).value.reason, 'grant_unbounded');
 });
 
 test('准入:不相关动作的硬门不阻塞本动作', () => {
@@ -164,6 +188,7 @@ test('准入:已配置的终止条件不能类型错误后被忽略', () => {
 test('准入:禁写文件与禁派子进程的实际权限环境仍能完成评估', () => {
   const result = spawnSync(process.execPath, ['--permission', `--allow-fs-read=${entry}`, entry], {
     input: JSON.stringify(sample()), encoding: 'utf8', timeout: 5_000,
+    env: { ...process.env, AGENT_SCAFFOLD_AUTH_PUBLIC_KEY: AUTH_PUBLIC_KEY },
   });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);

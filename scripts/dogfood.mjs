@@ -18,6 +18,14 @@ const STRUCTURAL_FLOOR = 3;
 const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md', 'docs/agents/execution.md'];
 // 阶段技能:随 agents 装配整目录复制进本地面技能目录,无槽位,只填印章
 const STAGE_SKILLS = ['chart', 'drill', 'charter', 'slice', 'build', 'gate', 'ship'];
+const RUNTIME_FILES = [
+  ['automation-policy.mjs', 'scripts/automation-policy.mjs'],
+  ['platform-observer.mjs', 'scripts/platform-observer.mjs'],
+  ['merge-executor.mjs', 'scripts/merge-executor.mjs'],
+  ['checks/automation-policy.test.mjs', 'scripts/checks/automation-policy.test.mjs'],
+  ['checks/platform-observer.test.mjs', 'scripts/checks/platform-observer.test.mjs'],
+  ['checks/merge-executor.test.mjs', 'scripts/checks/merge-executor.test.mjs'],
+];
 // 宿主配置目录名是**环境事实**,从模板目录读出来——本件不写它的字面量(写了就是产品内容里的外部名)。
 // 宿主目录取法:排序后断言**恰有一个**——取 [0] 在多宿主模板下会静默选错对象(readdir 顺序不保证)。
 const HOST_DIRS = readdirSync(join(TPL, 'hooks/host')).sort();
@@ -116,6 +124,16 @@ function assembleValidator(root) {
   return writes;
 }
 
+function assembleRuntime(root, { enableExecutor = false } = {}) {
+  let writes = 0;
+  for (const [source, target] of RUNTIME_FILES) {
+    if (!enableExecutor && /merge-executor/.test(source)) continue;
+    const text = readFileSync(join(TPL, 'runtime', source), 'utf8').replaceAll('{{template-commit}}', SHA);
+    writes += writeChanged(root, target, text);
+  }
+  return writes;
+}
+
 function assembleTarget(root) {
   let writes = 0;
   for (const rel of agentsFiles) {
@@ -166,6 +184,7 @@ git(A, ['add', '-A']);
 git(A, ['commit', '-q', '-m', 'baseline']);
 
 assembleTarget(A);
+const runtimeWrites = assembleRuntime(A);
 const docDir = join(A, 'docs/agents');
 const readAll = (files) => files.map((f) => readFileSync(join(A, f), 'utf8'));
 
@@ -186,6 +205,10 @@ const stageTexts = STAGE_SKILLS.map((name) => {
 const stageStamped = stageTexts.filter((t) => t.includes('scaffold-stamp: agent-scaffold/templates/stage-skills/') && t.includes(`@${SHA}`)).length;
 check('阶段技能落位:七份逐一复制且印章已填', stageStamped === STAGE_SKILLS.length, `${stageStamped}/${STAGE_SKILLS.length}`);
 check('阶段技能无残留槽位', !/\{\{[a-z0-9-]+\}\}/.test(stageTexts.join('\n')));
+check('运行辅助资产默认只装只读件', runtimeWrites === 4
+  && existsSync(join(A, 'scripts/automation-policy.mjs'))
+  && existsSync(join(A, 'scripts/platform-observer.mjs'))
+  && !existsSync(join(A, 'scripts/merge-executor.mjs')));
 
 // 判据二:项目面 / 本地面归属
 const status = git(A, ['status', '--porcelain', '-uall']).stdout;
@@ -231,6 +254,12 @@ if (viewGen) {
 const gate = spawnSync(process.execPath, ['scripts/validate.mjs'], { cwd: A, encoding: 'utf8' });
 const gateOut = `${gate.stdout ?? ''}${gate.stderr ?? ''}`.trim();
 check('目标仓门禁跑通(结构类三件)', gate.status === 0, gateOut.split('\n').slice(-1)[0]);
+const runtimeTests = spawnSync(process.execPath, ['--test', 'scripts/checks/automation-policy.test.mjs', 'scripts/checks/platform-observer.test.mjs'], {
+  cwd: A,
+  encoding: 'utf8',
+  env: { ...process.env },
+});
+check('目标仓只读运行辅助资产自测通过', runtimeTests.status === 0, `${runtimeTests.stdout ?? ''}${runtimeTests.stderr ?? ''}`.trim().split('\n').slice(-1)[0]);
 // 红的时候要把违规行原样打出来——只报汇总行的夹具在 CI 上不可诊断(首跑即踩)
 if (gate.status !== 0) {
   console.log('    目标仓门禁输出:')
@@ -252,6 +281,10 @@ writeFileSync(join(REPO, '.scratch/dogfood-merge-list.md'), `吸收清单:${abso
 const untouched = readFileSync(join(B, 'AGENTS.md'), 'utf8') === bespoke;
 check('存量自著文件未被静默覆盖(未批准不落盘)', untouched);
 check('合并草案已产出并附吸收/未吸收清单', existsSync(join(REPO, '.scratch/dogfood-merge-draft.md')) && existsSync(join(REPO, '.scratch/dogfood-merge-list.md')));
+const executorWrites = assembleRuntime(B, { enableExecutor: true });
+check('运行辅助资产显式开启执行器才落地', executorWrites === RUNTIME_FILES.length
+  && existsSync(join(B, 'scripts/merge-executor.mjs'))
+  && existsSync(join(B, 'scripts/checks/merge-executor.test.mjs')));
 
 // ── C. 外部名自扫(装配产物) ─────────────────────────────────────────────
 const roots = readFileSync(join(REPO, 'scripts/external-names.txt'), 'utf8').split(/\r?\n/).map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean);
@@ -274,7 +307,7 @@ check('装配产物零外部产品名(自扫)', leaks === 0, `命中 ${leaks}`);
 if (git(A, ['add', '-A']).status !== 0 || git(A, ['commit', '-q', '-m', 'assembled fixture']).status !== 0) throw new Error('D:临时仓首次装配基线保存失败');
 const beforeReplay = snapshot(A);
 const proposalsBefore = git(A, ['status', '--porcelain', '-uall']);
-const rerun = assembleTarget(A);
+const rerun = assembleTarget(A) + assembleRuntime(A);
 check('D:同版本复跑零文件变更和零写入', rerun === 0 && snapshot(A) === beforeReplay, `写入文件=${rerun}`);
 const proposalsAfter = git(A, ['status', '--porcelain', '-uall']);
 check('D:同版本复跑零新提交建议', proposalsBefore.status === 0 && proposalsAfter.status === 0 && proposalsBefore.stdout.trim() === '' && proposalsAfter.stdout.trim() === '');
@@ -296,7 +329,7 @@ check('E:干净仓默认结构类门禁通过且达到登记基线', cleanValida
 // ── F. 真正的只读预检不就绪时停止,不实现或调用下载器。 ────────────────────
 const F = mkdtempSync(join(TEMP, 'dogfood-offline-'));
 const beforeOffline = snapshot(F);
-const offline = spawnSync(process.execPath, [join(REPO, 'scripts/workflow-pack-check.mjs'), '--root', F], {
+const offline = spawnSync(process.execPath, [join(REPO, 'scripts/workflow-pack-check.mjs'), '--root', F, '--allow-not-installed'], {
   encoding: 'utf8',
   env: { ...process.env, HOME: F, USERPROFILE: F, XDG_CACHE_HOME: join(F, '.cache'), HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', ALL_PROXY: 'http://127.0.0.1:1', NO_PROXY: '', NODE_USE_ENV_PROXY: '1' },
 });

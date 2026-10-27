@@ -13,27 +13,23 @@ permissions: {}
 jobs:
   reconcile:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
+      contents: read
       issues: write
     steps:
+      - name: 检出
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 装配运行环境
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
       - name: 摘掉互斥的分诊标签
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
           LABEL: ${{ github.event.label.name }}
-        run: |
-          set -uo pipefail
-          drop() {
-            for l in "$@"; do
-              gh issue edit "$REPO#$NUMBER" --remove-label "$l" >/dev/null 2>&1 || true
-            done
-          }
-          case "$LABEL" in
-            ready-for-agent) drop question "help wanted" ;;
-            question)        drop ready-for-agent "help wanted" ;;
-            "help wanted")   drop ready-for-agent question ;;
-            wontfix)         drop ready-for-agent question "help wanted" ;;
-            *)               echo "非分诊标签,不动: $LABEL" ;;
-          esac
-          echo "已按状态机处理: $LABEL"
+        run: node scripts/triage-labels.mjs

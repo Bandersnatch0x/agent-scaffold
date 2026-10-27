@@ -1,183 +1,93 @@
 ---
 name: setup
-description: Assemble agent assets from the local scaffold templates into the current repository — /setup agents installs the working-rules documents with repository-specific slot values and the pinned repo-local workflow pack by default, /setup validator installs the mechanical validator and its delivery gate, /setup hooks installs the project-plane and local-plane hooks, while /setup skill <name> and /setup plugin <name> create skill or plugin skeletons; use when initializing a project's agent conventions, adding a mechanical gate or commit guards, or starting a new skill or plugin from the templates.
+description: Assemble agent assets from local scaffold templates into the current repository. Use for initializing agent conventions, adding a validator or hooks, installing runtime assets, or creating a skill or plugin skeleton.
 disable-model-invocation: true
-argument-hint: "agents | validator | hooks | skill <name> | plugin <name>"
+argument-hint: "agents | runtime | validator | hooks | skill <name> | plugin <name>"
 ---
 
-# /setup:agent 资产装配
+# /setup
 
-把模板仓的 agent 资产装配进当前运行仓库。单入口子命令族,子命令即范围——只装所点名的一类资产:
+Assemble agent assets from this repository into the current project. Each subcommand is a strict scope boundary.
 
-| 子命令 | 装什么 |
+| Command | Installs |
 | --- | --- |
-| `/setup agents` | 代理规则件:仓根正文 `AGENTS.md`、仓根薄引用 `CLAUDE.md`、文档目录(槽位 `{{agents-doc-dir}}`)下的 `dev-workflow.md`、`issue-tracker.md`、`domain.md` 与 `execution.md`；七份阶段技能整目录复制进 `.agents/skills/`；默认安装原版执行包及项目入口,二者属于本地面 |
-| `/setup skill <name>` | skill 骨架(单技能目录) |
-| `/setup plugin <name>` | plugin 骨架(三份清单 + 技能目录) |
-| `/setup validator` | 机械校验器:调度壳 + 判定件(按登记表裁剪规则逐件装配,兼作目标仓交付门禁) |
-| `/setup hooks` | 钩子资产:项目面 git 钩子(快修 / 拦截)与宿主平面钩子(守卫),两面分别冒烟 |
+| `/setup agents` | Root agent rules, thin `CLAUDE.md`, workflow and tracker documents, seven stage skills, and the pinned local workflow package by default. |
+| `/setup runtime` | Read-only authorization and platform-observer assets by default. The remote-writing merge executor requires explicit opt-in. |
+| `/setup skill <name>` | One skill skeleton. |
+| `/setup plugin <name>` | One plugin skeleton with manifests and a skill directory. |
+| `/setup validator` | The mechanical validator and its configured checks. |
+| `/setup hooks` | Project-side and host-side hook assets. |
 
-缺子命令或子命令不认识 → 报上表用法即停,不猜。`skill` / `plugin` 缺 `<name>` → 追问一次。
+Unknown or missing subcommands fail with the usage table. Missing skill or plugin names require one question and then stop.
 
-## 通用开场(任何子命令先做)
+## Common Start
 
-1. **定位模板源**:固定 clone 路径 `D:\code_space\agent-scaffold`,直读其工作区文件。路径不存在 → 快速失败,提示用户先把模板仓 clone 到该路径;**不替用户网络拉取模板仓**；执行包的受控获取另按下文流程。
-2. **取源状态**(对模板源执行):
+Every subcommand follows this sequence.
 
-   ```bash
-   git -C "D:/code_space/agent-scaffold" branch --show-current   # 分支
-   git -C "D:/code_space/agent-scaffold" rev-parse --short HEAD  # 短 SHA
-   git -C "D:/code_space/agent-scaffold" status --porcelain      # 输出非空即 dirty
-   ```
+1. Read the template source at `D:\code_space\agent-scaffold`. If it is missing, stop and tell the user to clone it. Do not fetch it for the user.
+2. Read the source branch, short commit, and porcelain status.
+3. Report the source as `template source <path> @ <branch>/<short-sha>`. Append `+dirty` when the source is dirty.
+4. Stop for confirmation when the source branch is not `main` or the source is dirty.
+5. Use the reported commit as the permanent stamp. Keep stamp lines in assembled files.
+6. Treat values already present in the invocation as answers. Do not invent a skip-all flag. `Accept all recommendations` is a decision for a numbered batch, not a flag.
 
-3. **开场自报**(回复第一句):`模板源 <路径> @ <分支>/<短 SHA>`,dirty 时在短 SHA 后标注 `+dirty`。
-4. **确认门**:分支非 `main` 或工作区 dirty → 停下,提请用户确认后才继续装配。
-5. **记下印章值**:即上面的短 SHA,dirty 时追加 `+dirty`。装配时用它整体替换各模板印章行中的 `{{template-commit}}`;印章行填毕**保留**,永不删除。
-6. **调用词预答**:调用时随词给出的参数或槽位答案直接采用,对应问题免问。**不设全默认旗标**——没有任何「跳过全部提问」的开关;「全部按推荐」是用户对编号批次的一句裁决,不是旗标。
+## Write Safety
 
-## 批准与落盘纪律(全程横切)
-
-- 批准粒度 = **逐文件 diff**;多件待批时编号成批次,用户可按号逐件裁,也可一句「全部按推荐」定案。
-- **未批准不落盘**,绝不覆盖任何未批准内容;某件未批不阻塞其余件照装。
-- 合并草案**强制附**「存量条目吸收 / 未吸收清单」:存量文件的每条内容,要么标注吸收到草案何处,要么明示未吸收并附一句理由。
+- Approval is per file. Group pending files into numbered batches.
+- Do not write unapproved changes or silently overwrite user-authored files.
+- Collision drafts must include absorbed and unabsorbed item lists with reasons.
+- Existing project files must be tracked and clean before an assembly write.
+- A stamped file has three states. The current stamp is no-op, an old stamp reports a diff and stops, and a `+dirty` stamp requires a new approved diff.
+- An unstamped file follows the collision-draft path.
+- `CLAUDE.md` containing only `@AGENTS.md` is a thin-reference exception. Substantive content still requires its own diff.
 
 ## /setup agents
 
-### 1. 读登记表
+1. Read `templates/agents/SLOTS.md` for files, destinations, parameters, slots, optional sections, and stamp rules.
+2. Inventory project files and pass the tracked-clean gate before choosing new, current, stale, dirty, or collision paths.
+3. Determine language, multi-agent execution, and whether the pinned workflow package is enabled. Use repository facts where possible.
+4. Scan for gate commands, document locations, tracker routing, local process paths, and existing ignore rules. Produce prefilled slot proposals.
+5. Present unresolved slots as one numbered batch with recommended values. The gate command is mandatory.
+6. Prepare collision drafts and dirty-stamp drafts. Do not write them until their file diffs are approved.
+7. Assemble each approved file, replace slots, process optional sections, remove assembly instructions, normalize to exactly one trailing newline, and preserve the stamp.
+8. Copy the seven stage skills into `.agents/skills/`. Treat them as local-plane assets and apply the same ignore rules.
+9. Run the confirmed gate command in the actual target repository. A non-zero result must be reported as dirty inventory, bad slots, or missing configuration, with the original violation lines. Never relabel red as green.
 
-读模板源 `templates/agents/SLOTS.md`:文件清单与装配落点、装配参数、槽位登记(默认值与校验)、槽位语法(槽位 / 装配指引注释 / 可选段 / 印章)全在表内,照表办,本技能不复述。登记的模板在 `templates/agents/` 下(登记表本身不装配);每件内嵌的「装配指引」注释就是该件的逐文件操作说明。
+The local process directory must be ignored together with one complete pass over process artifacts, build caches, and external install artifacts. Merge that change without reordering existing ignore rules.
 
-### 2. 存量盘点与前置门
+## /setup runtime
 
-对登记表的项目面落点逐一检查,先过门、再分流。本地执行包和入口不要求被 git 跟踪,改按 [执行包装配说明](references/workflow-install.md) 的归属、完整性和差异规则处理:
+Runtime assets are a separate family. They are not implicit in `/setup agents`.
 
-- **前置门**:凡落点已有文件,必须同时满足 git tracked 且 clean:
-
-  ```bash
-  git ls-files --error-unmatch <file>   # 非零退出 = 未跟踪
-  git status --porcelain -- <file>      # 输出非空 = 有未提交改动
-  ```
-
-  任一存量文件违反 → 本次装配**快速失败**,提示用户先 commit;**不做 .bak 备份**。
-- **印章分流**(逐件定路径):
-  - 落点无文件 → **新装**;登记件有缺,缺件在本轮按新装补齐。
-  - 有文件且带本仓印章(`scaffold-stamp: agent-scaffold/…`)→ **幂等三态**:
-    - 印章 SHA = 当前模板源短 SHA → 报「已最新」,该件零动作;
-    - 印章 SHA 落后 → 报告该件对应模板自彼时以来的差异(`git -C <模板源> diff <印章SHA>..HEAD -- <模板路径>`),**即止**:不就地升级、不改该件(re-init 升级出界,见「边界」);
-    - 印章带 `+dirty` → 出处不可复核,视为**待确认**:向用户重报该件与按当前模板重装结果的差异,重装须经逐文件 diff 批准,不批则零动作。
-  - 有文件且无印章(用户自著)→ **合并草案**路径(第 6 步)。
-  - **薄引用特例**(仓根 `CLAUDE.md`):存量有效内容仅一行 `@AGENTS.md`(± 印章行,忽略空行)= 等价薄引用,视为已装配,缺印章时仅补盖印章;存量带实质内容 = 其内容并入 `AGENTS.md` 的合并草案,且把该文件本身改写为薄引用也是一次改动,须经它自己的 diff 批准。
-
-基础规则件全部「已最新」时仍须完成执行包检查；只有文档与所选执行包都就绪才报告零动作。
-
-### 3. 定装配参数
-
-先于填槽确定(调用词已给则沿用):**语言**(沿用项目偏好,无则中文)、**多代理执行**(按宿主能力与任务授权判断,不具备则关)、**原版执行包**(默认开,仅用户明确不装时关闭);事实可查就查,只对授权缺口询问。两参数的作用面见登记表「装配参数」。多代理执行是一个开关联动两处可选段(`dev-workflow.md` 与 `issue-tracker.md` 各一处),取值后两处必须一致处理。
-
-执行包来源从模板源 README 的署名来源记录读取,固定提交与入口信息由它推导。
-
-### 4. 反向提炼目标仓
-
-扫描当前仓库既有约定,为槽位产出预填提案:
-
-- 门禁命令:构建 / 测试 / 检查脚本与持续集成配置;
-- 产物目录:既有临时 / 持久产物目录约定(有约定则采既有,登记表默认值仅兜底);
-- 本地面落点:既有「已被忽略的个人目录」约定(扫忽视规则与既有本地目录);无约定则用登记表默认值;默认目录若已有项目面资产,不得把整目录转为忽略；选择独立个人子目录并列入提案。
-- tracker 现状:有无票据后端、本地票目录、既有标签;
-- 文档布局:有无代理文档目录、可充当权威文档的既有文档。
-
-走合并草案路径的存量文件,同时在此提炼其内容条目,备第 6 步吸收。
-
-### 5. 槽位批次提案
-
-全部待填槽位编号成单,每项标注推荐值(来自反向提炼,无则用登记表默认值);用户可逐号作答,或一句「全部按推荐」定案。**必答槽(门禁命令)无答案必停**——不得以空值或猜测放行。
-
-槽位确认后,若执行包启用,按 [执行包装配说明](references/workflow-install.md) 派生路径、只读盘点并准备原版,把本地包、入口与忽略规则的动作并入本轮差异提案。槽值后来变更时重新盘点；准备失败先报告,不写出声称包已就绪的文档。
-
-### 6. 合并草案与待确认件批准
-
-- 合并草案件:以模板为骨、按已定槽位值成稿,吸收存量条目并附吸收 / 未吸收清单,交逐文件 diff 批准。
-- 待确认件(印章 `+dirty`):按当前模板与已定槽位值重装成稿,附与存量的 diff,交逐文件批准。
-- 未批准的文件不落盘,其余文件照装。
-
-### 7. 写入与盖章
-
-若执行包启用,先按已批准方案完成包、技能发现入口与项目入口的安装和验证,再写项目面规则。包未就绪时不将整次装配标成功；明确不装时跳过本地入口写入,保留文档中的手工回退。
-
-对每件新装或已批准的项目面文件:
-
-1. 照该模板内嵌「装配指引」注释逐条操作;
-2. 按登记表逐槽整体替换(含双花括号一并替换);
-3. 可选段按参数处理(启用 = 删成对标记、留段内内容;不启用 = 连标记整段删),细则见登记表「槽位语法」;
-4. 删除全部「装配指引」注释;删完把**文件尾归一为恰好一个换行**——被删的可选段/指引前面常留一个空行,不归一就以多个换行结尾(行尾判定会当场报出;CRLF 检出会掩盖它,别靠平台侥幸);
-5. 印章槽填开场记下的印章值,印章行保留。
-
-有一个**跨件动作**别漏:确认本地面落点(槽位 `{{local-process-dir}}`)已在目标仓忽略规则里,且忽略规则**一次写全**——扫一遍仓里的大目录,把过程产物、构建缓存、外部安装物三类同段一次列全(`{{local-process-dir}}` 必在其列),每类附一句理由;合并式写入,不覆写既有内容、不重排既有行;三类都已覆盖则零动作。该改动占一个批号走逐文件 diff 批准。
-
-落点文档目录不存在则创建。
-
-阶段技能随本轮一并落地:把模板源 `templates/stage-skills/` 下的七个目录**整目录复制**到 `<项目根>/.agents/skills/<name>/`。它们无槽位、无装配指引、无可选段,唯一动作是把各 `SKILL.md` 印章行里的 `{{template-commit}}` 换成开场印章值;登记口径见 `templates/stage-skills/SLOTS.md`。落点属本地面,与 `{{local-process-dir}}` 同一处理、受同一条忽略规则覆盖,不进提交建议;目标已有同名目录按拒装报告,不覆盖。
-
-### 8. 交付自检与报告
-
-- 操作配方与工作流指针成对存在,授权内自主取舍和人工硬门的存量冲突已逐项处理。执行包另外报告来源完整、入口就绪、宿主发现、依赖与实际工具测试的结果；包存在不等于运行器、连接器、后台任务或自动合并已启用。
-
-- **外部名自扫**:本仓生成的规则正文继续使用自研措辞；真实命令名只住命令绑定表。外部依赖原版、许可证及安装回执保留原名并留在本地面，不把它们混入产品模板正文扫描;
-- 残留扫描:本仓生成的规则与入口无残留 `{{` 槽位、无残留「装配指引」注释；不对原版外部包做槽位替换或文案重写;
-- 报告装配结果清单:每件标注 已装配 / 已最新 / 待确认未批 / 差异即止,或快速失败原因;阶段技能单列一行按 `已装配 n/7` 报;另单列一行 忽视规则(已存在 / 已补 / 未批)。
-
-### 9. 门禁实跑与归因
-
-在本仓**实跑**一次第 5 步确认的门禁命令,不准以「应当会绿」代替:
-
-- 退 0 → 记「门禁实跑通过」,附命令与退码。
-- 非 0 → 当场三选一归因并写进报告:**目标仓存量脏** → 收窄判定面或补忽略规则,不动源码(收窄判定面须同时报出语料量,免得把空扫读成绿);**槽位填错** → 改槽位;**配置缺失** → 补配置。另附违规行原样摘录。
-
-结论并入第 8 步报告清单;红了修不动就如实报红,不得改写成通过。
+1. Read `templates/runtime/SLOTS.md`.
+2. Require the base agent assets and target gate to be ready.
+3. Install `automation-policy.mjs` and `platform-observer.mjs` by default. Install `merge-executor.mjs` only after explicit confirmation.
+4. Copy runtime sources to `scripts/` and tests to `scripts/checks/`. Apply the existing stamp and collision rules.
+5. For the executor, require a control-plane signing key, `AGENT_SCAFFOLD_AUTH_PUBLIC_KEY`, `AGENT_SCAFFOLD_RECORD_SECRET`, and `AGENT_SCAFFOLD_AUTH_REVALIDATOR`. Without them, install only read-only assets and report the executor as unavailable.
+6. Run only offline runtime tests in the project gate. Never run the observer or executor as part of the offline gate.
+7. Report each asset as installed, current, pending approval, or stopped on drift. Report host discovery, credentials, network, and persistent runtime separately.
 
 ## /setup skill <name>
 
-1. **名称校验**:`<name>` 须过 `templates/SLOTS.md`「命名校验规则」(小写字母数字加单连字符,正则 `^[a-z0-9]+(-[a-z0-9]+)*$`,长度另验);不过 → 快速失败。技能目录名与 name 一致。
-2. **定落点**(跟随运行目录):运行目录在模板源仓内 → `incubator/<name>`;在目标项目内 → `<项目根>/.agents/skills/<name>`。
-3. **拒装已存在目录**:落点目录已存在 → 拒装并报告,建议改名或清理后重跑;**绝不写入已存在目录**(不合并、不覆盖、不部分写入)。
-4. **变体开关**:调用词已指明类型(自动调用型 / 命令型)则免问;未指明一问,默认自动调用型。变体即文件——按 `templates/skill/` 对应变体装配,文件对应与改名规则见 `templates/SLOTS.md`「槽位语法」。
-5. **装配**:照所选模板内嵌「装配指引」操作,按 `templates/SLOTS.md` 槽位登记填槽,删指引注释,盖印章(印章值取自开场)。
-6. **报告**:落点、变体、印章值;骨架成熟后的迁出见「边界」的毕业指路。
+1. Validate the name with `^[a-z0-9]+(-[a-z0-9]+)*$` and the length rule in `templates/SLOTS.md`.
+2. Use `incubator/<name>` inside this scaffold; otherwise use `<project>/.agents/skills/<name>`.
+3. Refuse an existing destination directory. Never merge into it.
+4. Choose the requested variant, or ask once and default to the automatic variant.
+5. Assemble the selected variant, remove assembly instructions, and apply the source stamp.
+6. Report the destination, variant, and stamp.
 
 ## /setup plugin <name>
 
-1. **名称校验**:同 skill(插件名遵同一正则,见 `templates/SLOTS.md`)。
-2. **定落点**(跟随运行目录):运行目录在模板源仓内 → 整套骨架自包含落 `incubator/<name>`;在目标仓内 → 该仓即插件仓,按 `templates/plugin/README.md` 的目标形态落于仓根。
-3. **拒装已存在目录**:目标形态中的清单目录或技能目录 `skills/<name>/` 任一已存在 → 拒装并报告,处置同 skill 第 3 条。
-4. **三清单齐落**:本体清单、市场清单、兼容镜像三份**同轮落地**,核心字段逐字段同义、以本体为准;目录形态、字段含义与装配要点见 `templates/plugin/README.md`(清单为 JSON、无注释语法,装配指引集中在该说明;不需要的建议字段整行删除,保持清单可解析)。
-5. **骨架内技能目录**:复用 skill 骨架对应变体装配(变体开关同 skill 第 4 条);整套 plugin 骨架的**印章由其内 SKILL.md 承载**,清单文件不入印章。
-6. **报告**:落点、三份清单路径、技能变体、印章值。
+Use the same name and collision rules as skills. Create the three manifests in one operation. The plugin skill carries the stamp; JSON manifests remain comment-free.
 
 ## /setup validator
 
-1. **读登记表**:读模板源 `templates/validator/SLOTS.md`——文件清单与装配落点、装配参数、判定类目与参数、槽位登记、裁剪规则、装配行为全在表内,照表办,本技能不复述。
-2. **默认关**:本子命令会新增脚本并进入交付门禁,故默认不装;须用户显式开。
-3. **逐件裁**:按登记表「裁剪规则」扫描目标仓实情,逐件提案装 / 不装;未装件**整件删除**(含自测)。装了而未填 config 的件会退 2——漏填比漏装更扎眼是刻意方向。
-4. **填槽**:本模板集的槽位住**行尾注释**,该行的有效代码是空值安全的默认值;装配时整行替换为填入值的等价代码,默认值方向一律取失败安全。填毕删「装配指引」注释,印章行保留并按开场印章值填。
-5. **装配即冒烟,两条都要过**:`node scripts/validate.mjs`(退出 0)与 `node --test scripts/checks/*.test.mjs`(全通过;须给**文件通配**,目录形式在 Node 24 / Windows 上报 `MODULE_NOT_FOUND`)。任一不过即装配失败,不留半装状态。
-6. **报告**:逐件标注 已装配 / 未装配(及裁剪理由),并给落点与印章值。
+Read `templates/validator/SLOTS.md`, keep the validator disabled by default, and select checks from the target repository. A configured check with missing configuration fails closed. Run both `node scripts/validate.mjs` and `node --test scripts/checks/*.test.mjs` after assembly.
 
 ## /setup hooks
 
-1. **读登记表**:读模板源 `templates/hooks/SLOTS.md`——面与约束归属、类型集(闭集四型)、文件清单与装配落点、槽位登记、宿主平面装配指引、装配行为全在表内,照表办,本技能不复述。
-2. **默认关,且两面各一开关**:参数「钩子」(git 平面)与「宿主面」(宿主平面)均默认关,须分别显式开;「注入型」仅宿主面开启时可选且默认关。
-3. **面先分清再落盘**:项目面件随仓提交、约束全体维护者;本地面件只约束本机用户、**永不进任何提交建议**。报告逐件标注所属面。
-4. **作业集扫描填充**:按目标仓的门禁命令与再生命令,扫出秒级子集提案 `{{quick-checks}}` 与可机械修的 `{{autofix-commands}}`;硬约束是**不得出现门禁命令之外的命令**,绝不反射式跑全量。
-5. **行尾锁定**:项目面壳脚本必须锁 LF——目标仓无 `.gitattributes` 则新建,补一行 `.githooks/** eol=lf`(本仓同例见根 `.gitattributes`);本地面件不入索引,无需锁。
-6. **合并不覆盖**:宿主配置已有内容时把钩子并入既有数组,绝不整文件覆盖;触碰既有配置一律逐文件 diff 批准。
-7. **装配件不写 git 配置**:`core.hooksPath` 由用户自行执行;报告里给出一行提示,不代为写入。
-8. **两面分别冒烟,缺一即装配失败**:项目面故意提交一次(钩子未触发即失败);本地面按登记表第 7 步喂 JSON,断言退出码与 stderr 文案相符。不留半装状态。
+Read `templates/hooks/SLOTS.md`. Keep both project-side and host-side hooks disabled by default. Keep project shell files on LF, merge existing host configuration without replacement, and do not change `core.hooksPath` for the user. Smoke-test both planes before reporting success.
 
-## 边界
+## Boundaries
 
-- 只写当前运行仓库的工作区;**不 push、不动 git 历史**(不 rebase、不 amend 既有提交);是否 commit 装配产物由用户定。
-- 模板源只读,绝不改动模板仓。
-- 不覆盖任何未批准内容;快速失败优于带伤继续。
-- **re-init 升级出界**:印章落后时,本技能到「报差异即止」为止;落后印章与新模板的合并升级另立流程,不在此做。
-- **毕业指路**:骨架技能成熟后迁入成品技能仓的流程见模板源 `templates/skill/GRADUATION.md`,本技能只指路、不代办。
-- 何时问人:非 `main` / dirty 的继续确认、必答槽缺答、合并草案与薄引用改写的批准、拒装后的处置选择、校验器装配的开关与逐件裁剪、钩子两面的开关与宿主配置合并、本地面落点落进 `.gitignore` 的那一条。
+Only write the current working tree. Do not push, rebase, amend, delete user data, alter credentials, or start background services. The template source is read-only. Re-init upgrades, graduation, runtime services, real merges, and external connector setup are outside this skill unless a separate approved path explicitly enables them.

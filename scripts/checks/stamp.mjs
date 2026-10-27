@@ -20,6 +20,7 @@ export const config = {
     'templates/validator/',
     'templates/hooks/',
     'templates/stage-skills/',
+    'templates/runtime/',
   ],
   exempt: [
     'templates/SLOTS.md',
@@ -35,6 +36,7 @@ export const config = {
     'templates/hooks/SLOTS.md',
     'templates/hooks/host/.claude/hooks.fragment.json',
     'templates/stage-skills/SLOTS.md',
+    'templates/runtime/SLOTS.md',
   ],
 };
 

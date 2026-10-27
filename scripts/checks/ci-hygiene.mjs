@@ -19,7 +19,7 @@ export const checks = [
   {
     id: 'ci-hygiene',
     kind: 'structural',
-    hint: '动作钉全 SHA 并尾随版本注释;顶层声明 permissions;危险触发器须带豁免注释',
+    hint: '动作钉全 SHA 并尾随版本注释;顶层声明 permissions;危险触发器须带豁免注释;作业须有硬超时',
     // 语料面为空即故障:没有工作流时「零违规」是假绿(与判定件契约的语料下限同轴)
     floor: 1,
     face: ['.github/'],
@@ -76,6 +76,18 @@ export const checks = [
         // 四、零依赖下的粗结构:顶层 on / jobs 必须在,缩进不得含制表符
         if (!lines.some((l) => /^on:/.test(l))) out.push({ file: f, loc: 1, msg: '缺顶层 on 触发声明' });
         if (!lines.some((l) => /^jobs:/.test(l))) out.push({ file: f, loc: 1, msg: '缺顶层 jobs 声明' });
+        const jobsLine = lines.findIndex((l) => /^jobs:\s*$/.test(l));
+        const jobStarts = jobsLine < 0 ? [] : lines
+          .map((line, index) => ({ line, index }))
+          .filter(({ line, index }) => index > jobsLine && /^  [A-Za-z0-9_-]+:\s*$/.test(line))
+          .map(({ index }) => index);
+        for (const [jobIndex, start] of jobStarts.entries()) {
+          const end = jobStarts[jobIndex + 1] ?? lines.findIndex((line, index) => index > start && /^\S/.test(line));
+          const block = lines.slice(start, end < 0 ? lines.length : end);
+          if (!block.some((line) => /^    timeout-minutes:\s*[1-9]\d*\s*$/.test(line))) {
+            out.push({ file: f, loc: start + 1, msg: '作业缺少正数 timeout-minutes(防止门禁永久挂起)' });
+          }
+        }
         lines.forEach((line, i) => {
           if (/^\s*\t/.test(line)) out.push({ file: f, loc: i + 1, msg: '缩进含制表符(YAML 硬错)' });
         });

@@ -51,7 +51,7 @@ function invoke(f, args = [], script = path.join(f.origin, 'scripts/workflow-pac
 function expect(f, status, code, args) {
   const result = invoke(f, args);
   assert.equal(result.value.status, status, JSON.stringify(result));
-  assert.equal(result.exit, { ready: 0, 'not-installed': 0, missing: 1, conflict: 1, error: 2 }[status]);
+  assert.equal(result.exit, { ready: 0, 'not-installed': args?.includes('--allow-not-installed') ? 0 : 1, missing: 1, conflict: 1, error: 2 }[status]);
   if (code) assert.ok(result.value.details.some((d) => d.code === code), JSON.stringify(result));
   return result.value;
 }
@@ -84,6 +84,11 @@ test('核验:无回执无相关残留才判未装配', (t) => {
   const f = fixture(t, { installed: false });
   write(path.join(f.root, '.agents/skills/team/SKILL.md'), 'team');
   expect(f, 'not-installed');
+});
+test('核验:允许未安装时明确选择非阻断状态', (t) => {
+  const f = fixture(t, { installed: false });
+  const value = expect(f, 'not-installed', undefined, ['--allow-not-installed']);
+  assert.equal(value.allowedNotInstalled, true);
 });
 for (const remnant of ['package', 'entry', 'link', 'per-skill']) test(`核验:缺回执但残留 ${remnant} 不算未装配`, (t) => {
   const f = fixture(t, { installed: false });

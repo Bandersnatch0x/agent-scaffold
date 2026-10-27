@@ -6,11 +6,13 @@
 // 真实平台上的合并成功路径在本环境不可达(本仓私有仓+免费计划,评估入口永不 eligible),此处只验机制。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { authorizationMac, createAuthorization } from '../automation-policy.mjs';
 import { execute, executionId, mergeWrite } from '../merge-executor.mjs';
 
 const ENTRY = fileURLToPath(new URL('../merge-executor.mjs', import.meta.url));
@@ -28,10 +30,21 @@ process.once('exit', () => {
 
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const AUTH_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
+const RECORD_SECRET = 'record-ysjuib-nzje-cf-oqdbu-97-jwydn';
 const PIN = { repo: 'example/repo', pr: 7, headSha: HEAD, baseSha: BASE };
+const AUTH_INPUT = {
+  request: { runId: 'run-1', repo: PIN.repo, taskId: 'task-1', action: 'merge', pr: PIN.pr },
+  grant: { runId: 'run-1', repo: PIN.repo, taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: PIN.pr }], holds: [], expiresAt: '2099-01-01T00:00:00.000Z' },
+  run: { runId: 'run-1', revoked: false, paused: false, budgetExceeded: false, leaseCurrent: true, stopReached: false },
+  snapshot: { repo: PIN.repo, pr: PIN.pr, headSha: HEAD, baseSha: BASE },
+  evidence: { runId: 'run-1', taskId: 'task-1', repo: PIN.repo, pr: PIN.pr, headSha: HEAD, baseSha: BASE, expiresAt: '2099-01-01T00:00:00.000Z' },
+};
 const ELIGIBLE = {
   state: 'eligible', reason: 'preflight_passed', evaluationOnly: true, performed: [],
   pin: PIN, next: ['refresh_platform', 'conditional_write'],
+  authorization: createAuthorization(AUTH_INPUT, privateKey),
 };
 
 /** 临时工作区:日志目录 + 桩宿主 CLI(记录 argv 到 JSONL,按配置返回退出码/输出)。 */
@@ -49,7 +62,9 @@ function workspace({ exit = 0, stdout = '' } = {}) {
     `process.exit(${exit});`,
     '',
   ].join('\n'));
-  return { dir, logDir, argvFile, stub };
+  const authRevalidator = join(dir, 'auth-revalidator.mjs');
+  writeFileSync(authRevalidator, `process.stdout.write(${JSON.stringify(JSON.stringify(ELIGIBLE.authorization))});\n`);
+  return { dir, logDir, argvFile, stub, authRevalidator };
 }
 
 const calls = (argvFile) => readFileSync(argvFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -65,7 +80,7 @@ function reader(...snapshots) {
   let i = 0;
   return () => snapshots[Math.min(i++, snapshots.length - 1)];
 }
-const opts = (w, extra = {}) => ({ logDir: w.logDir, cli: w.stub, ...extra });
+const opts = (w, extra = {}) => ({ logDir: w.logDir, cli: w.stub, authPublicKey: AUTH_PUBLIC_KEY, recordSecret: RECORD_SECRET, readAuthorization: () => ELIGIBLE.authorization, ...extra });
 
 test('执行器:执行标识由 pin 四要素确定且稳定', () => {
   assert.equal(executionId(PIN), executionId({ ...PIN }));
@@ -80,6 +95,22 @@ test('执行器:输入非 eligible 或 pin 不合形即判 invalid,不触平台�
   assert.equal(execute({ state: 'eligible', pin: { ...PIN, headSha: 'short' } }, opts(w)).reason, 'pin_invalid');
   assert.equal(execute({ ...ELIGIBLE, method: 'teleport' }, opts(w)).reason, 'method_invalid');
   assert.equal(calls(w.argvFile).length, 0);
+});
+
+test('执行器:缺少或篡改授权回执即拒绝,不触平台也不写', () => {
+  const w = workspace();
+  assert.equal(execute({ ...ELIGIBLE, authorization: undefined }, opts(w)).reason, 'authorization_invalid');
+  const tampered = { ...ELIGIBLE, authorization: { ...ELIGIBLE.authorization, payload: { ...ELIGIBLE.authorization.payload, request: { ...ELIGIBLE.authorization.payload.request, pr: 8 } } } };
+  assert.equal(execute(tampered, opts(w)).reason, 'authorization_invalid');
+  assert.equal(execute({ ...ELIGIBLE, method: 'rebase' }, opts(w)).reason, 'authorization_mismatch');
+  assert.equal(calls(w.argvFile).length, 0);
+});
+
+test('执行器:控制面无法重新确认授权时不写入', () => {
+  const w = workspace();
+  const r = execute(ELIGIBLE, opts(w, { readAuthorization: () => null }));
+  assert.equal(r.reason, 'authorization_revalidation_unavailable');
+  assert.equal(mergeCalls(w.argvFile).length, 0);
 });
 
 test('执行器:pin 失配(head 或 base 变化)即拒绝,不发起写入', () => {
@@ -202,6 +233,34 @@ test('执行器:叫停文件存在即拒绝,且先于读平台与写入', () => 
   assert.equal(mergeCalls(w.argvFile).length, 0);
 });
 
+test('执行器:读平台后出现 STOP 时,写入前再次检查并拒绝', () => {
+  const w = workspace({ exit: 0 });
+  let reads = 0;
+  const r = execute(ELIGIBLE, opts(w, {
+    readPlatform: () => {
+      reads += 1;
+      if (reads === 1) writeFileSync(join(w.logDir, 'STOP'), '');
+      return snap();
+    },
+  }));
+  assert.equal(r.reason, 'stopped');
+  assert.equal(mergeCalls(w.argvFile).length, 0);
+});
+
+test('执行器:崩溃后留下 intent 时只恢复远端事实,不重复写入', () => {
+  const w = workspace({ exit: 0 });
+  const first = execute(ELIGIBLE, opts(w, { readPlatform: reader(snap(), null) }));
+  assert.equal(first.reason, 'readback_failed');
+  const recordPath = join(w.logDir, `${executionId(PIN)}.json`);
+  const record = JSON.parse(readFileSync(recordPath, 'utf8'));
+  const { mac: _mac, ...body } = record;
+  const intent = { ...body, state: 'intent', reason: 'write_started', performed: [] };
+  writeFileSync(recordPath, JSON.stringify({ ...intent, mac: authorizationMac(intent, RECORD_SECRET) }) + '\n');
+  const recovered = execute(ELIGIBLE, opts(w, { readPlatform: reader(snap()) }));
+  assert.equal(recovered.reason, 'recovery_required');
+  assert.equal(mergeCalls(w.argvFile).length, 1);
+});
+
 test('执行器:运行日志人可读懂(目标、pin、重读、写入、回读、结论)', () => {
   const w = workspace({ exit: 0 });
   execute(ELIGIBLE, opts(w, { readPlatform: reader(snap(), snap({ state: 'MERGED' })) }));
@@ -235,7 +294,7 @@ test('执行器:真实入口在读数不可用时产出单行 unknown 且退 4',
   const w = workspace();
   const r = spawnSync(process.execPath, [ENTRY], {
     input: JSON.stringify(ELIGIBLE), encoding: 'utf8', timeout: 20000,
-    env: { ...process.env, PLATFORM_CLI: 'definitely-no-such-cli-xyz', MERGE_LOG_DIR: w.logDir },
+    env: { ...process.env, AGENT_SCAFFOLD_AUTH_PUBLIC_KEY: AUTH_PUBLIC_KEY, AGENT_SCAFFOLD_RECORD_SECRET: RECORD_SECRET, AGENT_SCAFFOLD_AUTH_REVALIDATOR: w.authRevalidator, PLATFORM_CLI: 'definitely-no-such-cli-xyz', MERGE_LOG_DIR: w.logDir },
   });
   assert.equal(r.error, undefined);
   assert.equal(r.status, 4);
@@ -250,7 +309,7 @@ test('执行器:真实入口对非法输入退 2,不产出合并结果', () => {
   const w = workspace();
   const r = spawnSync(process.execPath, [ENTRY], {
     input: '{"state":"blocked"}', encoding: 'utf8', timeout: 20000,
-    env: { ...process.env, MERGE_LOG_DIR: w.logDir },
+    env: { ...process.env, AGENT_SCAFFOLD_AUTH_PUBLIC_KEY: AUTH_PUBLIC_KEY, AGENT_SCAFFOLD_RECORD_SECRET: RECORD_SECRET, AGENT_SCAFFOLD_AUTH_REVALIDATOR: w.authRevalidator, MERGE_LOG_DIR: w.logDir },
   });
   assert.equal(r.status, 2);
   assert.equal(JSON.parse(r.stdout).state, 'invalid');

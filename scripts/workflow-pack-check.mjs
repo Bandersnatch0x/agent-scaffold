@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
-const codes = { ready: 0, 'not-installed': 0, missing: 1, conflict: 1, error: 2 };
+const codes = { ready: 0, 'not-installed': 1, missing: 1, conflict: 1, error: 2 };
 // stamp_provenance: 印章只判形状、不证内容(语义见 templates/agents/SLOTS.md 印章槽),故不属本件可判定面。
 const manual = ['ignore_rules', 'host_discovery', 'dependencies', 'typecheck', 'upstream_selftests', 'runtime_control', 'persistent_operation', 'stamp_provenance'];
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -189,13 +189,14 @@ function check(root, local, source) {
 
 let output;
 try {
-  const { values } = parseArgs({ options: { root: { type: 'string', default: '.' }, 'local-dir': { type: 'string', default: '.agents' } }, strict: true, allowPositionals: false });
+  const { values } = parseArgs({ options: { root: { type: 'string', default: '.' }, 'local-dir': { type: 'string', default: '.agents' }, 'allow-not-installed': { type: 'boolean', default: false } }, strict: true, allowPositionals: false });
   const root = realpathSync(path.resolve(values.root));
   if (!lstatSync(root).isDirectory()) fail('error', 'root_not_directory', values.root);
   const local = relative(values['local-dir'].replace(/\/$/, ''), 'error');
   output = check(root, local, metadata());
+  if (output.status === 'not-installed' && values['allow-not-installed']) output = { ...output, allowedNotInstalled: true };
 } catch (e) {
   output = { status: e.status ?? 'error', details: [e.detail ?? { code: e.code ?? 'execution_error', message: e.message }], manual };
 }
 console.log(JSON.stringify(output));
-process.exitCode = codes[output.status];
+process.exitCode = output.status === 'not-installed' && output.allowedNotInstalled ? 0 : codes[output.status];

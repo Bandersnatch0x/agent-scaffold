@@ -51,6 +51,7 @@ permissions: {}
 jobs:
   a:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -113,6 +114,17 @@ test('ci-hygiene:缺顶层 on / jobs 与制表符缩进必须报出', () => {
   assert.ok(run(fixture({ [WF]: 'name: x\npermissions: {}\n' })).some((f) => /缺顶层 on/.test(f.msg)));
   assert.ok(run(fixture({ [WF]: 'name: x\non:\n  push:\npermissions: {}\n' })).some((f) => /缺顶层 jobs/.test(f.msg)));
   assert.ok(run(fixture({ [WF]: `${good}\n\tbad: 1\n` })).some((f) => /制表符/.test(f.msg)));
+});
+
+test('ci-hygiene:缺硬超时必须报出', () => {
+  const bad = good.replace('    timeout-minutes: 10\n', '');
+  assert.ok(run(fixture({ [WF]: bad })).some((f) => /timeout-minutes/.test(f.msg)));
+});
+
+test('ci-hygiene:多作业必须逐作业声明硬超时', () => {
+  const twoJobs = good.replace('  a:\n', '  a:\n').replace('      - run: echo ok\n', '      - run: echo ok\n  b:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n      - run: echo b\n');
+  const found = run(fixture({ [WF]: twoJobs }));
+  assert.equal(found.filter((f) => /timeout-minutes/.test(f.msg)).length, 1);
 });
 
 test('ci-hygiene:独立成行的 uses 同样受理(合规不报,未钉 SHA 必报)', () => {
