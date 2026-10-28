@@ -8,7 +8,7 @@
 export const config = {
   // 强制归类:被跟踪的文本文件必须落在某个已声明集合内;新增目录须先立票裁决
   sets: {
-    仓根文档: ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md', 'README.md'],
+    仓根文档: ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md', 'README.md', 'README-zh.md'],
     模板集登记与规则: ['templates/SLOTS.md', 'templates/AGENTS.md'],
     'agents 资产模板': 'templates/agents/',
     'skill 骨架模板': 'templates/skill/',

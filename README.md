@@ -1,55 +1,143 @@
 # agent-scaffold
 
-个人 agent 资产脚手架:承载权威 dev-workflow 模板与流水线各阶段的执行技能,提供 /setup 装配工具,把 agent 资产初始化进目标项目。
+English | [中文](README-zh.md)
 
-## 快速开始
+`agent-scaffold` assembles agent assets into an existing project. It provides project rules, a seven-stage development workflow, stage skills, a native workflow pack, validators, hooks, and optional runtime helpers.
 
-按你要做的事挑一条,三条互不依赖。
+The repository owns assembly. It does not provide language starter projects, application code templates, or a third-party workflow package.
 
-- **把资产装进某个项目** — 在该项目的代理会话里跑 `/setup agents`。它写根指令、工作流、票据约定,并复制本仓 native workflow pack。无需外部工作流包。
-- **在本机挂上流水线技能** — 跑「阶段技能挂载」里的那段 PowerShell,七份技能随 `git pull` 更新,新会话即可见。
-- **改本仓** — 开工前跑 `node scripts/validate.mjs`,提交前再跑一次;它全绿才算交付。想知道它守哪些,加 `--list`。
+## What it provides
 
-## 范围
+### Project assembly
 
-- `/setup agents` — AGENTS.md 正文 + CLAUDE.md 薄引用 + workflow/tracker 文档 + native workflow pack + 七份阶段技能(复制进 `.agents/skills/`)
-- `/setup runtime` — 运行辅助资产族:准入评估与平台观察器默认装,条件合并执行器须单独明确开启
-- `/setup skill <name>` — skill 骨架
-- `/setup plugin <name>` — plugin 骨架
+Run `/setup agents` in a target project to assemble:
 
-只管 agent 资产;代码级项目模板出界。成品 skill 托管与多 CLI 安装归 agent-skills 仓,本仓管「装配」。
+- `AGENTS.md` with the project rules.
+- A thin `CLAUDE.md` reference.
+- Workflow, ticket, domain, and execution documents.
+- Seven stage skills for planning, implementation, acceptance, and delivery closeout.
+- The native workflow pack under `.agents/skills/agent-workflow/`.
+- A local ignore rule for process artifacts and assembled local-plane assets.
 
-## 仓库导览
+Run `/setup runtime` separately when the target project needs runtime helpers. Read-only authorization evaluation and platform observation are installed by default. The remote-writing merge executor requires explicit opt-in and its required credentials.
 
-| 落点 | 装什么 |
+Run `/setup skill <name>` or `/setup plugin <name>` to assemble one skill or plugin skeleton.
+
+| Command | Additional assets and activation boundary |
 | --- | --- |
-| `templates/` | 装配母版:根指令、工作流、票据约定、阶段技能、技能与插件骨架、校验器与运行辅助资产模板 |
-| `docs/agents/` | 本仓自身的规则正文:工作流、票据、领域文档、执行配方 |
-| `skills/workflow/` | 随项目装配的 native workflow router 与 English leaf skills |
-| `scripts/` | 机械门禁与运行辅助实现:调度壳、判定件、观察器、条件执行器、装配链验收和回检入口 |
-| `incubator/` | 孵化区残留:只剩 `workflow-view/` 的冻结普查快照;阶段技能已迁出 |
-| `.agents/` | 本地面,永不提交:研究、工作票据、错题本、验收记录与过程记录 |
+| `/setup validator` | Assemble the validator and checks selected for the target project. Keep it disabled until configuration is complete, then run its gate and self-tests. |
+| `/setup hooks` | Assemble project and host hook assets. Hooks are disabled by default. Existing configuration is merged, and `core.hooksPath` is not changed automatically. |
 
-`templates/` 是母版,`docs/agents/` 是本仓自己的实例,两者由门禁的防漂移判定对齐。改母版必须连登记表一起改。
+These are agent-session commands, not standalone shell executables. See the [setup skill](skills/setup/SKILL.md) for all six subcommands and their write boundaries.
 
-`.agents/lessons.md` 是错题本:同一条教训要在 3 个不同日子的复盘里出现,才从台账升进规则正文。同一日重复多次只记一次。台账是本地面产物,不随仓分发。
+### Native workflow pack
 
-## 安装(/setup 技能挂载)
+The native pack is self-contained. It does not download or load an external workflow package.
 
-技能与模板同住本仓,junction 挂进双 CLI 技能目录,`git pull` 即完成全量更新。PowerShell 单行(无需管理员;类 Unix 终端的 `ln -s` 在本机退化成复制,勿用):
+It contains 27 English skills for the following work:
+
+- Task routing, with requirement clarification delegated to the `drill` stage skill.
+- Repository walkthroughs, research, and design rationale.
+- Architecture, alternative designs, deep module design, and domain modeling.
+- Bug diagnosis, test-first fixes, refactoring, and performance measurement.
+- Code review, blast-radius analysis, and adversarial review.
+- Prototyping, large-task planning, parallel work, and decision trails.
+- Context recovery, reflection, recurring-error correction, and verification recipe maintenance.
+- Technical explanation, technical writing, and plain engineering prose.
+
+The [capability matrix](skills/workflow/CAPABILITIES.json) separates 27 native skills, seven project stage skills, and four `host-dependent` capabilities. A skill file does not prove that a remote event source, background wake-up, persistent orchestrator, or merge control plane is available. Some of these capabilities still need implementation as well as target-host acceptance.
+
+### Mechanical gates
+
+The repository checks the assets that it owns.
+
+- `node scripts/validate.mjs` runs the delivery gate.
+- `node scripts/validate.mjs --quick` runs the gate without nested checker self-tests.
+- `node scripts/validate.mjs --list` lists each check's category, corpus floor, and source file.
+- `node scripts/dogfood.mjs $(git rev-parse --short HEAD)` assembles a temporary target and exercises the assembly path.
+- `node scripts/check-assembly.mjs <target-project>` checks an assembled project without modifying it.
+
+Assembly inspection compares sections by default. Add `--content` for a content-level comparison. Inspection does not upgrade the target project.
+
+The gate checks template drift, file ownership, stamps, slot registries, forbidden names, text shape, skill shape, native workflow completeness, and checker health.
+
+## Workflow
+
+The project workflow has seven stages. The stages control uncertainty and evidence. They do not grant merge, deployment, deletion, or external-message permission.
+
+| Stage | Skill | Purpose | Exit evidence |
+| --- | --- | --- | --- |
+| Route | `agent-workflow` | Choose the smallest workflow branch. | The next stage and its inputs are stated. |
+| Map | `chart` | Split work that exceeds one session into a map, child tickets, and blocking edges. | Child tickets are resolved and decisions are recorded. |
+| Question | `drill` | Check the goal, constraints, authority, and unresolved hard stops. | No unresolved hard stops remain for this work. Decisions and terms are recorded. |
+| Spec | `charter` | Turn the settled decision into an authoritative specification. | The specification is published to the project's ticket backend. |
+| Tickets | `slice` | Cut the specification into independently verifiable vertical slices. | Tickets have acceptance behavior and blocking edges. |
+| Implement | `build` | Build one approved slice through a short verification loop. | The agreed gate passes and full logs are available. |
+| Accept | `gate` | Run the full suite, review standards and specification fit, and check the implementation against the specification. | Findings have dispositions, no specification conflicts remain unhandled, and the result is registered. |
+
+`ship` is the post-acceptance closeout skill. It records release order, rollback, handoff, and lessons without adding an eighth workflow stage.
+
+The [development workflow](docs/agents/dev-workflow.md) defines stage exits. The [execution recipes](docs/agents/execution.md) define task-specific procedures and runtime contracts.
+
+### Assembly flow
+
+```text
+template source
+    -> source branch and clean-state check
+    -> target inventory and slot proposals
+    -> collision and dirty-stamp review
+    -> approved file assembly
+    -> stamps, native pack, and stage skills
+    -> target project gate
+    -> assembly report and residual risks
+```
+
+Assembly is conservative by design.
+
+1. The source branch, commit, and dirty state are reported first.
+2. Existing tracked files must be clean before an assembly write.
+3. Existing authored files are not silently overwritten.
+4. Collisions produce a draft with absorbed and unabsorbed items.
+5. Stamped assets retain their source commit. Comment-free plugin JSON manifests use the bundled skill's stamp.
+6. The target gate runs after the write. A red result stays red in the report.
+
+### Task flow
+
+```text
+question
+  -> route
+  -> map when the work is too large for one session
+  -> question or spec
+  -> tickets
+  -> implement
+  -> accept
+  -> ship closeout
+```
+
+The route is not rigid. A bug can enter implementation after diagnosis. A read-only question can stop after research. A design that fails during implementation returns to architecture instead of gaining another patch layer.
+
+## Quick start
+
+### Mount the setup skill on Windows
+
+Keep the template source at `D:\code_space\agent-scaffold`, the path currently read by the setup skill. Use a clean working tree on `main`. Mount the setup skill with a junction only when the destination does not already exist.
 
 ```powershell
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\setup" -Target "D:\code_space\agent-scaffold\skills\setup"
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Target "$env:USERPROFILE\.agents\skills\setup"
 ```
 
-- 第三 CLI 目录不默认挂载,需要时补一条:`New-Item -ItemType Junction -Path "$env:USERPROFILE\.codex\skills\setup" -Target "$env:USERPROFILE\.agents\skills\setup"`
-- 证据门(#7 裁决):若某宿主新会话不识别 junction 目录下的技能,降级为实体副本——删 junction 后 `cp -r` 同源目录,更新用同一组命令重拷。
-- 卸载:`(Get-Item "$env:USERPROFILE\.agents\skills\setup").Delete()`(junction 删除不动目标)。
+Add a third host only when it is needed.
 
-## 阶段技能挂载
+```powershell
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.codex\skills\setup" -Target "$env:USERPROFILE\.agents\skills\setup"
+```
 
-流水线的阶段技能住 `templates/stage-skills/`,要在新会话里可用,同样用 junction 挂进宿主技能目录:
+Check discovery in a new session. If the host cannot follow a junction, remove only the verified junction, not its target, and use a regular directory copy from the same source. Source updates reach junctions directly; copies need an explicit refresh. Neither method automatically upgrades assets already assembled into a project.
+
+### Mount the stage skills on Windows
+
+The seven stage skills live under `templates/stage-skills/`. Mount them when a local session needs the global stage commands.
 
 ```powershell
 foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
@@ -59,41 +147,52 @@ foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
 }
 ```
 
-这是本机全局挂载:挂上后所有项目的新会话都能看到,技能正文随 `git pull` 更新。同一台机器上换仓只改上面这一行的目标路径。
+`/setup agents` copies the same seven skills into the target project's `.agents/skills/` directory, so target projects do not need this global mount.
 
-旧挂载若仍指 `incubator\<名>`,先按下面的卸载命令删掉再跑这段循环,不要直接重跑——路径已迁,旧 junction 会指向空目录。
+### Assemble a target project
 
-按项目分发给别人不必手工挂载:`/setup agents` 会把七份阶段技能整目录复制进该项目的 `.agents/skills/`。
+In the target project, run `/setup agents`. The skill reads the target repository, proposes slot values, shows collisions, and writes only approved changes.
 
-这七份阶段技能和 native workflow pack 都有形态判定:`name` 须为小写 kebab,`description` 须为英文且不超过 1024,正文须含英文的 `When to use`、`How to use`、`Boundaries`,不许残留槽位与装配指引。写歪的技能会在交付前被拦下。
+Then run the target project's confirmed gate. The assembly report must distinguish installed files, host discovery, credentials, network access, and real runtime execution.
 
-还有一条清单一致性判定:上面这条 `foreach` 里的名字必须与 `templates/stage-skills/` 下实际含 `SKILL.md` 的目录逐一对上,双向报出缺列与多列。增删技能时只改正文里的数目、不改清单,会被拦下。
+### Add runtime helpers
 
-卸载:`Remove-Item "$env:USERPROFILE\.agents\skills\<名>" -Force`,删 junction 不动目标;另一侧同法。
+Run `/setup runtime` only after the base agent assets are ready. The default installation is read-only. Enable the merge executor only when the target project has the required control-plane keys and explicit authorization.
 
-## 状态
+## Repository layout
 
-v1 已按 #13 验收收口。自主工作流扩展范围与实现边界已在 #33 收敛;当前 native workflow pack 覆盖核心调查、设计、实现、重构、性能、并行、审查、恢复、复盘、验证配方和验收路由。运行器、连接器、常驻启用和真实自动合并仍标为 host-dependent,不能从技能文件存在推断可用。
+| Path | Role |
+| --- | --- |
+| `templates/` | Assembly templates for rules, stage skills, validators, hooks, and runtime helpers. |
+| `skills/setup/` | The `/setup` assembly skill. |
+| `skills/workflow/` | The native workflow router, English leaf skills, and capability matrix. |
+| `templates/stage-skills/` | The seven project stage skills copied by `/setup agents`. |
+| `templates/runtime/` | Runtime helper templates and their checks. |
+| `docs/agents/` | The repository's own workflow, ticket, domain, and execution documents. |
+| `scripts/` | Validators, checks, dogfood, assembly inspection, and runtime implementations. |
+| `.agents/` | Local process data. It is ignored and is not a project source of truth. |
 
-流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有阶段技能,交付沉淀由 `ship` 收尾。native workflow pack 补充路由、调查、设计、重构、性能、并行、恢复、复盘和审查逻辑;能力矩阵随 pack 分发,两者在 `/setup agents` 中一起复制到目标项目的 `.agents/skills/`。
-运行辅助资产已接入 `templates/runtime/` 与 `/setup runtime`;默认只装只读件,远端写入执行器仍需显式开启和目标仓真实验收。
+`templates/` is the assembly source. `docs/agents/` is this repository's own assembled instance. The gate checks their declared relationship.
 
-门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
+## Language and ownership
 
-门禁守什么不必翻源码:`node scripts/validate.mjs --list` 输出每一条判定的类目、语料下限与所在文件。这份清单由判定件自身导出,加一条判定就多一行,不会与实现走散。`--quick` 是同一个门禁的浅模式,只跑判定不跑判定件自测,给钩子这类秒级场景用。
+Native `SKILL.md` files and skill templates use English for routing and execution. Project governance documents may use the target project's selected language. Machine-facing fields, frontmatter, paths, and identifiers remain English.
 
-错题本到期提示 `node scripts/lessons-status.mjs`,只读台账、恒退 0。它列出已达 3 日门槛却还没升级的条目;升级本身仍由人写进规则正文。做成会挂的检查反而会让人习惯性忽略它。
+The project owns assembly behavior and first-party workflow assets. Finished skills belong in the separate finished-skill repository. This repository does not copy or depend on an external workflow package.
 
-## 思路参考
+## Development checks
 
-任务配方、真实验收和自主运行契约参考过外部工作流资料,但本仓以自著英文 native workflow pack 实现逻辑,不复制外部代码或技能正文,也不把外部包作为运行依赖。
+Run the narrow check first, then the full gate and assembly check before delivery.
 
-## 目标项目自动装配
+```powershell
+node scripts/validate.mjs --quick
+node --test scripts/checks/*.test.mjs
+node --test templates/validator/checks/*.test.mjs
+node scripts/validate.mjs
+node scripts/dogfood.mjs $(git rev-parse --short HEAD)
+git diff --check
+```
 
-在目标项目的代理会话中调用 `/setup agents`，默认先复制本仓 native workflow pack 与项目入口，再写规则文档。不需要用户逐个安装技能。缺少 native 入口时生成手工回退并明确报告未装配。
+These PowerShell commands require Git and Node.js. CI uses Node.js 24. No dependency installation is needed for the repository's checks.
 
-默认本地面为 `.agents/`：native pack 在 `.agents/skills/agent-workflow/`，项目入口为 `.agents/skills/agent-workflow/SKILL.md`。只补这些受管路径的忽略规则，不覆盖目标项目已有 `.agents/` 内容。装配前列出既有文件差异，未批准不修改。
-
-同版本且 native pack 与入口完整时不重复写入；已装配规则文档不绕过入口检查。入口有改动、来源不明或目标冲突时保留现状并报告差异,不静默升级。
-
-装配不启动常驻任务、自动分诊或合并。宿主发现和实际运行分别报告;native pack 存在不等于后台执行器、连接器或自动合并已启用。
+The full gate and dogfood provide mechanical delivery evidence, not a real agent-session acceptance test. Do not report a host-dependent capability as verified unless the target host and the real user path were exercised.
