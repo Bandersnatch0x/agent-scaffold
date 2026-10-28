@@ -4,40 +4,35 @@ description: "Turn an already-settled requirement into a written spec a fresh se
 ---
 <!-- scaffold-stamp: agent-scaffold/templates/stage-skills/charter/SKILL.md@{{template-commit}} -->
 
-# 成谱
+# Charter
 
-需求对齐了,但还没决定它怎样进入现有系统。这一站把「要什么」变成「放在哪、怎么观察、不做什么」。
+The requirement is aligned, but its place in the existing system is not explicit. Turn what is wanted into where it belongs, how it is observed, and what is excluded.
 
-## 何时使用
+## When to use
 
-- 需求已经过拷问,决策落定,但还没有一份能被执行和验收的谱。
-- 改动要跨模块、跨会话,靠聊天记录传给下一个会话会失真。
-- 同一处判断在不同层各自实现,规则开始漂移。
+- Decisions are settled but no executable, verifiable spec exists.
+- The change crosses modules or sessions and chat history would lose context.
+- One decision is being implemented independently at multiple layers.
 
-## 怎么用
+## How to use
 
-1. 只综合,不再访谈。缺的决策回抛,不自己补。访谈已经做完,这一站再问一遍只会让人烦。
-2. 先读既有权威。裁决落点、术语表、同域既有规格,三样都读。新方案与旧裁决冲突时,要么改方案,要么显式推翻并记下理由,不能假装旧裁决不存在。
-3. 全文使用术语表里的词。谱里一套词、代码里另一套词,是后面所有误解的源头。
-4. 先定缝,再写方案。缝是测试住的公共边界,优先复用既有缝,缝越少越好,理想是一条。把「怎样验证」前置到设计阶段,而不是写完代码再补。
-5. 缝定完先与人确认。确认前的缝不算数。
-6. 按七节写:问题、方案、用户故事、实现决策、测试决策、范围外、补充说明。
-7. 测试决策与范围外各自独立成节,不许合并进方案。这两节是唯一能挡住「没有观察点」和「顺手把能做的都做了」的地方。
-8. 谱的终点不是一个文件,而是一组能被直接领走的票。写完之后应当不需要人再转述一遍。
+1. Synthesize; do not interview again. Return missing decisions instead of inventing them.
+2. Read existing authorities: decision records, glossary, and related specs. Resolve conflicts explicitly.
+3. Use glossary terms consistently.
+4. Choose the public test seam before writing the solution. Prefer one existing seam.
+5. Confirm the seam before treating it as final.
+6. Write problem, solution, user stories, implementation decisions, testing decisions, out of scope, and further notes.
+7. Keep testing decisions and out of scope as separate sections.
+8. End with tickets that a fresh executor can take without another verbal translation.
 
-**判据。** 一个没参与讨论的人,只读这份谱,能说出要改哪些层、在哪里观察结果、哪些明确不做。
+**Criterion.** A person who did not join the discussion can name the layers to change, where to observe the result, and what is explicitly not done.
 
-## 无人可问时
+## When nobody is available
 
-没有人在场时,第 5 步不取消,只降级,并留下标记,让下游知道这条缝未经人确认。
+Mark every unconfirmed seam as `unconfirmed seam`. Downstream acceptance cannot exceed conditional pass until a person confirms it.
 
-1. 降级后的这一步:缝由自己定,同时在谱里写清缺的是哪一句确认、由谁补。不假装确认过,也不因为没人确认就不定缝。
-2. 产物标记:未确认的缝标「未确认缝」。谱里每条缝都要能一眼看出确认与否。
-3. 下游降级:任何引用该谱的验收结论都不得高于「有条件通过」。有人确认那条缝之后,结论才可重评。
+## Boundaries
 
-## 边界
-
-- 不做访谈。需要问的决策,退回拷问。
-- 不切票,不估工作量。那是成票。
-- 不做发布顺序与回滚。属于交付沉淀。
-- 谱不许长成一份什么都想说的文档。范围外一节写不满,通常说明范围还没想清楚。
+- Do not interview; return decisions to drill.
+- Do not cut tickets or estimate work; that belongs to slice.
+- Do not define release order or rollback; that belongs to ship.

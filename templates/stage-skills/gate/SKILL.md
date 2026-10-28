@@ -4,41 +4,36 @@ description: "Gate a delivery on independent evidence: a revert test that fails 
 ---
 <!-- scaffold-stamp: agent-scaffold/templates/stage-skills/gate/SKILL.md@{{template-commit}} -->
 
-# 验收
+# Gate
 
-要回答的只有一个问题:有什么证据证明做对了。这一站不产出改动,只产出裁决。
+Answer one question: what evidence proves this is correct? This stage produces a verdict, not edits.
 
-## 何时使用
+## When to use
 
-- 一次交付准备宣布完成。
-- 改动要交给别人接手,或要合并。
-- 写代码的人和跑测试的人是同一个,而它正准备自己宣布通过。
+- A delivery is about to be declared complete.
+- A change is being handed off or merged.
+- The builder and tester are the same context.
 
-## 怎么用
+## How to use
 
-1. 先跑全量,不看定向。日志完整落盘后整体读取,管道截断后只看尾部不算数。定向全绿推不出全量全绿,这一步没有捷径。
-2. 做回退测试。把改动撤掉、旧代码放回去,新写的测试必须真红,而且红在它声称守住的那个行为上。编译不过、用例被跳过、红了但报的是别的错,三种都不算。
-3. 双轴各审一遍,而且不许同一个上下文审两轴。标准轴对照仓库既有规范;规格轴对照谱里的原文。
-4. 两份报告分开列出,合并不重排。一合并,「代码写得规范」和「需求做对了」就混成一件事,一个 FAIL 会被一堆 PASS 平均掉。
-5. 符合度核查逐条对谱,包括范围外那一节。谱写明不做的事,做了也算不符合。
-6. 记录跑在哪。结论必须写明当时的 head。之后有人再 push,原结论不覆盖新增内容,须重评。
-7. 证据分三档写清:跑了且通过、跑了不通过、没跑。没跑的逐条列出并说明为什么。空着的「没跑」清单等于宣称一件都没漏,这句话要能被别人核对。
-8. 三个通道允许互相矛盾。页面测试通过、标准轴通过、规格轴失败,结论仍是阻塞。裁决依规格,不依多数票。
+1. Run the full suite and read the complete log, not a truncated pipeline tail.
+2. Run a revert test. The new test must fail against the old implementation for the claimed behavior.
+3. Review the standards axis and spec axis in separate contexts.
+4. Keep the two reports separate so correctness and style cannot average each other out.
+5. Check conformance against every spec item, including out of scope.
+6. Record the exact head and run location.
+7. Separate passed, failed, and not-run evidence. Explain every not-run item.
+8. Allow channels to disagree. A spec failure blocks even when tests and standards pass.
 
-**判据。** 另一个人只读验收记录,能复现你在哪个提交上跑了什么,以及哪条证据支撑了哪个结论。
+**Criterion.** Another person can reproduce the run and identify which evidence supports each verdict.
 
-## 无人可问时
+## When nobody is available
 
-没有第二个上下文时,第 3 条不取消,只降级,并留下标记,让下游知道两轴未经分离。
+Run both axes in one context, keep reports separate, and mark the result as single-context rather than independent.
 
-1. 降级后的这一步:只能做单上下文复核,两轴由同一个上下文各审一遍。这一遍仍要分开列报告,不合并、不重排,降的是独立性不是方法。
-2. 产物标记:裁决必须写明「单上下文,未做标准轴与规格轴分离」。标记不许省,省了就等于把单源结论冒充双源。
-3. 下游降级:不得声称双轴通过,结论只作进度信号。拿到第二个上下文重审之前,不把这条记录当通过依据。
+## Boundaries
 
-## 边界
-
-- 不修发现的问题。修改是落码的事,验收只出裁决;边审边改会让证据与被审对象脱节。
-- 不改谱。规格轴发现需求本身有矛盾,退回成谱,不在验收里私自改判据。
-- 不决定发布。发布顺序、开关与回滚属于交付沉淀。
-- 没有新鲜证据就不声称完成。「应该能过」「刚才跑过」「本地是绿的」都不是证据。
-- 定向测试的结果可以作为进度信号,不能作为通过依据。这两个用途混用,是这类验收最常见的失效。
+- Do not fix findings; return them to build.
+- Do not change the spec; return conflicts to charter.
+- Do not decide release timing; that belongs to ship.
+- Do not claim completion without fresh evidence.

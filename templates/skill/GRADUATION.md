@@ -1,81 +1,44 @@
-# 毕业衔接清单:骨架 → 成品技能仓
+# Graduation Checklist: Skeleton to Production Skill Repository
 
-本文档是操作手册,不是装配模板。**三个参数及其当前取值**:`{{skills-repo-local}}` = `D:\code_space\.orca-workspaces\agent-skills`、`{{skills-repo-remote}}` = 远端 `Bandersnatch0x/agent-skills`、`{{bucket}}` = 目标桶(现有 `engineering/` `product/` `productivity/`)。`{{skill-name}}` 等记号代指被毕业技能的实际值,执行时通替;本文件只存于脚手架仓,不随骨架装配,也不带印章槽。
+This is an operations manual, not an assembly template. Its parameters are `{{skills-repo-local}}`, `{{skills-repo-remote}}`, and `{{bucket}}`. `{{skill-name}}` represents the actual skill name during execution. This file stays in the scaffold and is not assembled.
 
-适用对象:由本仓 skill 骨架装配、已在出生地打磨成熟的技能。
-落点规则(已裁):骨架落点跟随装配运行目录——在目标项目运行 = `<项目根>/.agents/skills/{{skill-name}}`(项目技能,宿主原生读取);在脚手架仓运行 = `incubator/{{skill-name}}`(孵化技能,本清单的主路径)。
-毕业动作:把技能从出生地迁入成品技能仓(本地 `{{skills-repo-local}}`、远端 `{{skills-repo-remote}}`——**两个路径是参数,不写死**:仓库挪窝只改此处,不改手册其余各行),完成清单登记与双目录链接,并在出生地留痕。
+Applicable to a skill assembled by this repository and matured at its creation site.
 
-## 0. 毕业判据(全部满足才动手)
+## 0. Graduation gate
 
-- [ ] frontmatter 通过校验:`name` 匹配 `^[a-z0-9]+(-[a-z0-9]+)*$` 且 ≤64 字符;`description` 为英文且 ≤1024 字符
-- [ ] 正文「何时使用 / 怎么用 / 边界」三段有实内容;无残留 `{{槽位}}`,无残留「装配指引」注释
-- [ ] 至少一次真实会话验证:自动调用型被正确选用,或命令型斜杠命令跑通(命令型另有非交互跑法,见 §6 末)
-- [ ] 资源文件(scripts/ references/ assets/,如有)内的相对路径引用全部有效
+- [ ] Frontmatter passes: `name` matches `^[a-z0-9]+(-[a-z0-9]+)*$`, is at most 64 characters, and `description` is English and at most 1024 characters.
+- [ ] The body has real When to use, How to use, and Boundaries sections; no slots or assembly-guide comments remain.
+- [ ] At least one real-session verification succeeded.
+- [ ] All relative references in scripts/, references/, and assets/ resolve.
 
-## 1. 定桶
+## 1. Choose a bucket
 
-成品仓技能按域分桶存放:`skills/<bucket>/<skill-name>/`,现有桶:`engineering/`。
-归入现有桶或新建桶目录;`{{bucket}}` 命名遵守与技能名相同的正则。
+Production skills live under `skills/<bucket>/<skill-name>/`. Use an existing bucket or create one. Bucket names follow the skill-name pattern.
 
-## 2. 迁移文件
+## 2. Move the files
 
 ```bash
-SRC=<出生地技能目录>    # 孵化技能:<脚手架仓>/incubator/{{skill-name}};项目技能:<项目根>/.agents/skills/{{skill-name}}
+SRC=<skill directory at its creation site>
 DST="{{skills-repo-local}}/skills/{{bucket}}/{{skill-name}}"
-mkdir -p "$DST" && cp -r "$SRC"/. "$DST"/
+mkdir -p "$DST" && cp -r "$SRC"/. "$DST"
 ```
 
-- 迁移范围:`SKILL.md` + 实际存在的 `scripts/` `references/` `assets/`(骨架不预建空目录,没有就不迁)
-- 删除迁入后 `SKILL.md` 中的 `scaffold-stamp` 印章行:印章是装配出处注记,不是成品内容
+Move `SKILL.md` and any existing scripts/, references/, or assets/. Remove the scaffold stamp from the production `SKILL.md` after migration.
 
-## 3. 清单登记
+## 3. Register the skill
 
-编辑 `{{skills-repo-local}}/.claude-plugin/plugin.json`,在 `skills` 数组追加显式路径:
+Add `./skills/{{bucket}}/{{skill-name}}` to the production repository's plugin manifest. Keep any compatibility mirror semantically identical and validate each JSON file.
 
-```json
-"./skills/{{bucket}}/{{skill-name}}"
-```
+## 4. Refresh discovery links
 
-- `marketplace.json` 无需改动:其插件条目 `source: "./"` 指回本仓,技能集合由 plugin.json 承载
-- 成品仓当前无 `.qoder-plugin/` 镜像;若日后补齐,须同步在镜像清单的 `skills` 数组登记同一路径
-- 校验清单语法:`python -m json.tool .claude-plugin/plugin.json`
-- 镜像同义校验(已裁,防漂移):凡存在 `.qoder-plugin/plugin.json` 的仓,核对 name / description / version / skills 与本体逐字段同义,两份各自过 json.tool
+Keep the production repository as the source of truth. Link `~/.agents/skills/{{skill-name}}` to the production directory and link `~/.claude/skills/{{skill-name}}` to the first link. Verify both paths are readable. If a host does not discover junctions, replace them with entity copies and record the reason.
 
-## 4. 双目录链接更新
+## 5. Leave provenance
 
-链式约定:成品仓目录是真源 → `~/.agents/skills/` 挂 junction 指向仓内目录 → `~/.claude/skills/` 再挂向前者(与现存链接方向一致)。
+Remove the creation-site copy to prevent double loading and drift. Record `{{skill-name}} graduated to agent-skills:skills/{{bucket}}/{{skill-name}}` in the creation-site agent notes or commit message.
 
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\{{skill-name}}" -Target "{{skills-repo-local}}\skills\{{bucket}}\{{skill-name}}"
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\{{skill-name}}" -Target "$env:USERPROFILE\.agents\skills\{{skill-name}}"
-```
+## 6. Commit and verify
 
-- 无需管理员;类 Unix 终端的 `ln -s` 在本机会退化成复制,勿用
-- 验证:`ls ~/.agents/skills/{{skill-name}}/SKILL.md` 与 `ls ~/.claude/skills/{{skill-name}}/SKILL.md` 均可读
-- 证据门(继承寻址裁决):若某宿主新会话不识别链接目录下的技能,降级为实体副本 + 用同一组命令刷新
+Commit the production skill and manifest, then push according to the production repository's policy. Start a fresh session, trigger the skill, and verify the discovery list and behavior.
 
-## 5. 出生地留痕(防双载漂移)
-
-- 删除出生地技能目录:链接已指向成品仓,双份并存必漂移、还可能被宿主双载
-- 在出生地项目的 agent 文档或 commit message 留一行去向:`{{skill-name}} 已毕业 → agent-skills:skills/{{bucket}}/{{skill-name}}`
-- 若骨架孵化于脚手架仓孵化区,同样删除并在 commit 注明毕业去向
-
-## 6. 提交与验收
-
-```bash
-cd "{{skills-repo-local}}"
-git add "skills/{{bucket}}/{{skill-name}}" .claude-plugin/plugin.json
-git commit -m "feat: graduate {{skill-name}} from agent-scaffold skeleton"
-git push
-```
-
-- [ ] 开新会话:技能出现在技能列表,`description` 显示正确
-- [ ] 自动调用型:用「何时使用」段的场景话术试触发;命令型:斜杠命令实跑一次
-- [ ] 两处清单(`plugin.json` 与镜像,如有)登记一致
-
-**命令型的非交互跑法(首选,无需人在场)**:把技能放进一个一次性目录的发现路径(如 `<一次性目录>/.agents/skills/{{skill-name}}/`,内容照抄不改),再从该目录用宿主的**非交互/打印模式**把命令连参数一次喂进去,退出码与原始输出即证据。
-
-- 这样证的是「命令展开并按其指令动作」,不是「模型自由发挥」:判据看输出有没有复现 §0 已核过的骨架内部结构(段落名、边界条款、拒绝动作、参数位)。
-- 好处是**不必为验证改动产品形态**(把命令型改成自动调用型去自证,是拿产品迁就验证)。
-- 宿主确无非交互入口时,才回落到请人在真会话里敲一次;此时把「只能人敲」写进日志,别默认它。
+For command-only skills, prefer a non-interactive host mode from a temporary discovery directory. Treat exit code and raw output as evidence. If no non-interactive host mode exists, run one real session and record that limitation.

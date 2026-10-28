@@ -1,52 +1,50 @@
 ---
-name: {{skill-name}} # 1-64 字符;校验正则 ^[a-z0-9]+(-[a-z0-9]+)*$(小写字母数字+单连字符,不以连字符开头/结尾,不得连续)
-description: {{skill-description}} # 英文,1-1024 字符;句式「做什么 + 何时用 + 必要时的排除条件(点名相邻技能的适用边界)」
+name: {{skill-name}} # 1-64 characters; use ^[a-z0-9]+(-[a-z0-9]+)*$.
+description: {{skill-description}} # English, 1-1024 characters; state what is reviewed and when, and name adjacent skills it does not replace.
 ---
 <!-- scaffold-stamp: agent-scaffold/templates/skill/SKILL.review.md@{{template-commit}} -->
-<!-- 装配指引:本文件是「审查型」技能骨架——对照一份可引用的标准逐条判定,只报不改;装配时改名为 SKILL.md。填毕全部 {{槽位}} 后,删除 frontmatter 内 # 注释与所有「装配指引」注释;印章行保留。技能目录名与 name 保持一致。标准常量表落 references/。 -->
+<!-- Assembly guide: this is the review-only skill variant. Compare against a citable standard and report findings without editing. Rename it to SKILL.md during assembly. Replace all slots, then remove comments. Keep the stamp. Put long standards in references/. -->
 
-## 何时使用
+## When to use
 
-<!-- 装配指引:写触发时机(提交前、评审时、怀疑退化时);与执行类技能分工:本技能只判不改。 -->
+<!-- Assembly guide: name review triggers such as pre-commit review, change review, or suspected regression. This skill judges; it does not fix. -->
 
 {{when-to-use}}
 
-## 怎么用
+## How to use
 
-<!-- 装配指引:四步固定,每步给可观察的完成判据。 -->
+### Establish the basis
 
-### 定基准
-
-<!-- 装配指引:明确拿什么比(规格、既有标准表或基线)与可引用判据。 -->
+<!-- Assembly guide: state the specification, standard, or baseline and the citable criteria. -->
 
 {{review-basis}}
 
-### 逐条判定
+### Judge each item
 
-<!-- 装配指引:对每条基准给出符合 / 不符合 / 不适用;不符合的引具体位置与基准条目。 -->
+<!-- Assembly guide: classify every criterion as pass, fail, or not applicable. Cite exact locations for failures. -->
 
 {{review-check}}
 
-### 分桶
+### Bucket findings
 
-<!-- 装配指引:按目标标准规定的处置桶分类,每桶附一句理由;须无遗漏的未归类项。 -->
+<!-- Assembly guide: use the target standard's disposition buckets and explain each bucket. Do not leave findings uncategorized. -->
 
 {{review-buckets}}
 
-### 递交
+### Hand off
 
-<!-- 装配指引:只交付发现,不自动改动;产出可被直接引用定位。 -->
+<!-- Assembly guide: deliver findings only. Do not edit automatically. Make every finding directly locatable. -->
 
 {{review-handoff}}
 
-## 判定标准
+## Review standard
 
-<!-- 装配指引:短标准可内嵌本段;长标准下沉 references/ 并在本段写读取条件。发现必须引其数值,不得凭印象近似。 -->
+<!-- Assembly guide: embed short standards here or move long standards to references/ and state when to read them. Cite values, not memory. -->
 
 {{review-standards}}
 
-## 边界
+## Boundaries
 
-<!-- 装配指引:只报不改;发现与规格冲突时上报裁决,不自行取舍;「已考虑但否决」的项必须显式记入,防只报不裁。 -->
+<!-- Assembly guide: report, do not fix. Escalate specification conflicts. Record considered-but-rejected options explicitly. -->
 
 {{boundaries}}

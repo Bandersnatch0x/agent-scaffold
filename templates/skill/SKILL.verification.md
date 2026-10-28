@@ -1,58 +1,56 @@
 ---
-name: {{skill-name}} # 1-64 字符;校验正则 ^[a-z0-9]+(-[a-z0-9]+)*$(小写字母数字+单连字符,不以连字符开头/结尾,不得连续)
-description: {{skill-description}} # 英文,1-1024 字符;句式「做什么 + 何时用 + 必要时的排除条件(点名相邻技能的适用边界)」
+name: {{skill-name}} # 1-64 characters; use ^[a-z0-9]+(-[a-z0-9]+)*$.
+description: {{skill-description}} # English, 1-1024 characters; state what is verified and when, and name adjacent skills it does not replace.
 ---
 <!-- scaffold-stamp: agent-scaffold/templates/skill/SKILL.verification.md@{{template-commit}} -->
-<!-- 装配指引:本文件是「验证型」技能骨架——把某个系统的活体验证固化成可复跑、可维护的资产;装配时改名为 SKILL.md。填毕全部 {{槽位}} 后,删除 frontmatter 内 # 注释与所有「装配指引」注释;印章行保留。技能目录名与 name 保持一致。特性图与用例落 references/,驱动脚本落 scripts/。 -->
+<!-- Assembly guide: this is the verification-only skill variant. Turn live-system verification into a repeatable asset. Rename it to SKILL.md during assembly. Replace all slots, then remove comments. Keep the stamp. Put feature maps and cases in references/ and drivers in scripts/. -->
 
-## 何时使用
+## When to use
 
-<!-- 装配指引:先点名被验证的系统,再写触发时机(交付前复验、回归、接手他人改动)。与被测系统自身的开发技能分工:本技能只验证,不改它。 -->
+<!-- Assembly guide: name the system under test and triggers such as release verification, regression checks, or taking over another person's change. This skill verifies; it does not edit the system. -->
 
 {{when-to-use}}
 
-## 怎么用
+## How to use
 
-<!-- 装配指引:五步固定,每步给实际命令与可观察的完成判据;确不需要的步删掉并写明理由。 -->
+### Start
 
-### 启动
-
-<!-- 装配指引:把被测系统带起来的主流程与就绪判据。 -->
+<!-- Assembly guide: give the startup flow and readiness condition. -->
 
 {{verify-launch}}
 
-### 体检
+### Check the environment
 
-<!-- 装配指引:环境齐备清单(版本、凭证、端口、开关)与缺项处置。 -->
+<!-- Assembly guide: list versions, credentials, ports, switches, and handling for missing prerequisites. -->
 
 {{verify-doctor}}
 
-### 驱动
+### Drive
 
-<!-- 装配指引:按 references/ 下的特性图逐条走真实用户路径与观测判据。 -->
+<!-- Assembly guide: follow the feature map in references/ through real user paths and observable outcomes. -->
 
 {{verify-drive}}
 
-### 取证
+### Collect evidence
 
-<!-- 装配指引:证据留存方式与可独立复核的判据。 -->
+<!-- Assembly guide: state how evidence is saved and independently checked. -->
 
 {{verify-evidence}}
 
-### 收尾
+### Clean up
 
-<!-- 装配指引:清理动作与三态回报。 -->
+<!-- Assembly guide: state cleanup actions and the three-state report. -->
 
 {{verify-cleanup}}
 
-## 特性图
+## Feature map
 
-<!-- 装配指引:一特性一文件落 references/;文件不止一个时才另建 references/README.md 作索引,单个特性文件可省索引。每个特性文件四个固定小节:子特性 / 用户视角的进入路径 / 如何驱动 / 已知陷阱。不预建空目录。特性图随产品演进维护。 -->
+<!-- Assembly guide: create one file per feature under references/. Use an index only when there are multiple feature files. Each feature file has sub-features, user entry path, driving steps, and known traps. -->
 
 {{feature-map}}
 
-## 边界
+## Boundaries
 
-<!-- 装配指引:只驱动与观测被测系统,绝不改产品码;发现产品回归如实上报,不就地修;被测系统本身缺失时先报告,不硬造。 -->
+<!-- Assembly guide: drive and observe only. Never edit product code. Report regressions; do not fix them in place. -->
 
 {{boundaries}}

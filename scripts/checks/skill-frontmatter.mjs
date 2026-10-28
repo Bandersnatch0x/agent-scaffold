@@ -3,7 +3,7 @@
 export const config = {
   // 技能母版已迁入装配路径:孵化区(未毕业的骨架)与 templates/stage-skills/(阶段技能)两处都受本件辖制
   scopes: ['incubator/', 'templates/stage-skills/'],
-  sections: ['何时使用', '怎么用', '边界'],
+  sectionGroups: [['何时使用', 'When to use'], ['怎么用', 'How to use'], ['边界', 'Boundaries']],
   nameRe: /^[a-z0-9]+(-[a-z0-9]+)*$/,
   descMax: 1024,
   cjk: /[\u4e00-\u9fff]/,
@@ -34,7 +34,7 @@ export const checks = [
     face: ['templates/stage-skills/'],
     discover: (ctx) => ctx.files(SKILL_FILE),
     run(ctx, corpus) {
-      const { sections, nameRe, descMax, cjk } = ctx.config;
+      const { sectionGroups, nameRe, descMax, cjk } = ctx.config;
       const out = [];
       for (const file of corpus) {
         const text = ctx.lines(file).join('\n');
@@ -59,9 +59,9 @@ export const checks = [
         } else if (cjk.test(desc)) {
           out.push({ file, loc: 1, msg: 'description 含中日韩字符;约定用英文,触发词写成英文说法' });
         }
-        for (const section of sections) {
-          if (!new RegExp(`^##\\s+${section}\\s*$`, 'm').test(text)) {
-            out.push({ file, loc: 1, msg: `正文缺少「${section}」段` });
+        for (const group of sectionGroups) {
+          if (!group.some((section) => new RegExp(`^##\\s+${section}\\s*$`, 'm').test(text))) {
+            out.push({ file, loc: 1, msg: `正文缺少「${group[0]}」段; English equivalent: ${group[1]}` });
           }
         }
         // 印章行按语法带 {@{{template-commit}}};它是模板出处注记,不是未填槽位,判残留时先剔掉该行。

@@ -1,25 +1,25 @@
 ---
-name: {{skill-name}} # 1-64 字符;校验正则 ^[a-z0-9]+(-[a-z0-9]+)*$(小写字母数字+单连字符,不以连字符开头/结尾,不得连续)
-description: {{skill-description}} # 英文,1-1024 字符;句式「做什么 + 何时用 + 必要时的排除条件(点名相邻技能的适用边界)」;把用户描述问题的说法译成英文触发词写入本句,一分支一触发,同义说法合并;模型仅凭本句决定是否自动选用本技能
+name: {{skill-name}} # 1-64 characters; use ^[a-z0-9]+(-[a-z0-9]+)*$.
+description: {{skill-description}} # English, 1-1024 characters; say what it does, when to use it, and what adjacent skill it excludes.
 ---
 <!-- scaffold-stamp: agent-scaffold/templates/skill/SKILL.md@{{template-commit}} -->
-<!-- 装配指引:本文件是「模型自动调用型」技能骨架(默认变体)。填毕全部 {{槽位}} 后,删除 frontmatter 内 # 注释与所有「装配指引」注释;印章行保留。技能目录名与 name 保持一致。scripts/ references/ assets/ 按需创建,不预建空目录。 -->
-<!-- 装配指引(资源组织):主文件只留每个分支都必读的内容;只被部分分支用到的长流程、模板、常量表下沉到 references/ 下的独立文件,主文件用相对路径点名并写明「何时去读它」;可执行辅助放 scripts/,素材放 assets/。目录按需创建,不预建空目录。引用一律用相对路径,技能搬迁后仍有效。 -->
+<!-- Assembly guide: this is the automatic-invocation skill variant. Rename the selected variant to SKILL.md during assembly. Replace all slots, then remove frontmatter comments and all assembly-guide comments. Keep the stamp. The skill directory name must match name. Create scripts/, references/, and assets/ only when needed. -->
+<!-- Assembly guide (resources): keep only always-read material here. Move branch-specific procedures, templates, and tables into references/ and name the relative path and loading condition. Put executable helpers in scripts/ and media in assets/. -->
 
-## 何时使用
+## When to use
 
-<!-- 装配指引:1-3 条具体触发场景,与 description 呼应但更具体;近邻不适用的场景移交「边界」段承接。 -->
+<!-- Assembly guide: write 1-3 concrete trigger situations. Make them more specific than description. Route neighboring cases to Boundaries. -->
 
 {{when-to-use}}
 
-## 怎么用
+## How to use
 
-<!-- 装配指引:可执行的主流程步骤,每步给出可观察的完成判据(做完的标志,可判真假,防提前收工);引用资源文件用相对路径(如 scripts/run.sh、references/spec.md),供按需加载。 -->
+<!-- Assembly guide: write the executable workflow. Every step needs an observable completion condition. Use relative paths for resource files. -->
 
 {{how-to-use}}
 
-## 边界
+## Boundaries
 
-<!-- 装配指引:明确不做什么、何时停下来问用户、与相邻技能或流程的分工。 -->
+<!-- Assembly guide: state what this skill does not do, when to ask the user, and how adjacent skills or workflows own the remaining work. -->
 
 {{boundaries}}

@@ -43,6 +43,15 @@ test('skill-frontmatter:合规技能零发现', () => {
   assert.deepEqual(at(good), []);
 });
 
+test('skill-frontmatter:英文技能正文三段合法', () => {
+  const english = good
+    .replace('# 样例', '# Example')
+    .replace('## 何时使用', '## When to use')
+    .replace('## 怎么用', '## How to use')
+    .replace('## 边界', '## Boundaries');
+  assert.deepEqual(at(english, 'templates/stage-skills/sample-skill/SKILL.md'), []);
+});
+
 test('skill-frontmatter:缺 frontmatter 报一处', () => {
   const found = at('# 没有 frontmatter\n## 何时使用\n## 怎么用\n## 边界');
   assert.equal(found.length, 1);
