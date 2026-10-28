@@ -2,8 +2,15 @@
 name: research
 description: Investigate a technical or product question against repository evidence and high-trust sources, then record facts, uncertainty, and implications. Use when the answer needs evidence beyond a quick local lookup.
 ---
+<!-- scaffold-stamp: agent-scaffold/skills/workflow/research/SKILL.md@{{template-commit}} -->
 
 # Research
+
+## When to use
+
+- The answer depends on source code, tests, issue history, or first-party documentation.
+- A fact is niche, unstable, or important enough that memory is not sufficient.
+- A design decision needs a durable evidence record.
 
 ## How to use
 

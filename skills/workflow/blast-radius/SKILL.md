@@ -2,8 +2,15 @@
 name: blast-radius
 description: Find what a change can break beyond its diff by tracing callers, shared state, external contracts, fixtures, and real user paths. Use before shipping a change you do not fully trust.
 ---
+<!-- scaffold-stamp: agent-scaffold/skills/workflow/blast-radius/SKILL.md@{{template-commit}} -->
 
 # Blast Radius
+
+## When to use
+
+- A change crosses a shared module, external contract, state store, or user path.
+- A small diff may affect callers or fixtures outside the edited files.
+- A delivery claim depends on a safety assumption that should be proven directly.
 
 ## How to use
 

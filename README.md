@@ -25,6 +25,7 @@
 | --- | --- |
 | `templates/` | 装配母版:根指令、工作流、票据约定、阶段技能、技能与插件骨架、校验器与运行辅助资产模板 |
 | `docs/agents/` | 本仓自身的规则正文:工作流、票据、领域文档、执行配方 |
+| `skills/workflow/` | 随项目装配的 native workflow router 与 English leaf skills |
 | `scripts/` | 机械门禁与运行辅助实现:调度壳、判定件、观察器、条件执行器、装配链验收和回检入口 |
 | `incubator/` | 孵化区残留:只剩 `workflow-view/` 的冻结普查快照;阶段技能已迁出 |
 | `.agents/` | 本地面,永不提交:研究、工作票据、错题本、验收记录与过程记录 |
@@ -64,7 +65,7 @@ foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
 
 按项目分发给别人不必手工挂载:`/setup agents` 会把七份阶段技能整目录复制进该项目的 `.agents/skills/`。
 
-这七份在门禁里有一条形态判定:`name` 须为小写 kebab 且与目录名一致,`description` 须为英文且不超过 1024,正文须含「何时使用 / 怎么用 / 边界」三段,不许残留槽位与装配指引。写歪的技能会在交付前被拦下。
+这七份阶段技能和 native workflow pack 都有形态判定:`name` 须为小写 kebab,`description` 须为英文且不超过 1024,正文须含英文的 `When to use`、`How to use`、`Boundaries`,不许残留槽位与装配指引。写歪的技能会在交付前被拦下。
 
 还有一条清单一致性判定:上面这条 `foreach` 里的名字必须与 `templates/stage-skills/` 下实际含 `SKILL.md` 的目录逐一对上,双向报出缺列与多列。增删技能时只改正文里的数目、不改清单,会被拦下。
 
@@ -72,10 +73,10 @@ foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
 
 ## 状态
 
-v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与操作配方覆盖默认自主授权及全部任务分支,运行器、连接器、常驻启用和真实自动合并仍须分别实现与验收,不能从文档存在推断可用。
+v1 已按 #13 验收收口。自主工作流扩展范围与实现边界已在 #33 收敛;当前 native workflow pack 覆盖核心调查、设计、实现、重构、性能、并行、审查、恢复、复盘、验证配方和验收路由。运行器、连接器、常驻启用和真实自动合并仍标为 host-dependent,不能从技能文件存在推断可用。
 
-流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有执行载体;另有一份交付沉淀,不占流水线位置,作为验收之后的收尾环节。七份已从孵化区迁入 `templates/stage-skills/`:母版一份,本机挂载与 `/setup agents` 两个消费者,`/setup` 会把它们整目录复制进目标项目的 `.agents/skills/`,目标项目不再需要手工挂载。只剩路由一段为空,它是一张判断表,继续留在 `docs/agents/dev-workflow.md` 的进入规则里,不做成技能。改技能只改母版一处,不再保留第二份正文。
-运行辅助资产已定稿为 `templates/runtime/` 族,但仍需由实现票接入 `/setup runtime` 与目标仓真实验收;本仓现有运行层代码不能从其存在推断为已装配。
+流水线七段里,探路、拷问、成谱、成票、落码、验收六段已有阶段技能,交付沉淀由 `ship` 收尾。native workflow pack 补充路由、调查、设计、重构、性能、并行、恢复、复盘和审查逻辑;能力矩阵随 pack 分发,两者在 `/setup agents` 中一起复制到目标项目的 `.agents/skills/`。
+运行辅助资产已接入 `templates/runtime/` 与 `/setup runtime`;默认只装只读件,远端写入执行器仍需显式开启和目标仓真实验收。
 
 门禁 `node scripts/validate.mjs`;装配链另跑 `node scripts/dogfood.mjs <模板短SHA>`;已装配项目的回检用 `node scripts/check-assembly.mjs <项目路径>`,默认比章节,加 `--content` 逐行比内容。回检只读:不改目标项目,不自动升级。
 
@@ -96,22 +97,3 @@ v1 已按 #13 验收收口。自主工作流扩展范围见 #33;当前规则与�
 同版本且 native pack 与入口完整时不重复写入；已装配规则文档不绕过入口检查。入口有改动、来源不明或目标冲突时保留现状并报告差异,不静默升级。
 
 装配不启动常驻任务、自动分诊或合并。宿主发现和实际运行分别报告;native pack 存在不等于后台执行器、连接器或自动合并已启用。
-
-### 旧版外部包兼容元数据
-
-本节只供旧目标仓的兼容核验使用,不是 native workflow pack 的运行依赖。新装配默认不读取、不下载、不安装该包。
-
-[workflow-source]: https://github.com/cursor/plugins
-
-<!-- workflow-package -->
-```json
-{
-  "package": "pstack",
-  "ref": "d0ef80d86795816da932a153458c5dbe192d294e",
-  "subdir": "pstack",
-  "entryName": "pstack-workflow",
-  "router": "skills/poteto-mode/SKILL.md"
-}
-```
-
-源地址由 `[workflow-source]` 定义。引用固定提交，不跟随安装期间变化的分支；更新版本需单独核验并提交来源元数据变更。

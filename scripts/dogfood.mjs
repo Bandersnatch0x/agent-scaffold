@@ -1,4 +1,4 @@
-// 本仓自加:机械模板重放夹具,不代表真实装配会话或执行包安装验收。
+// 本仓自加:机械模板重放夹具,不代表真实装配会话或宿主能力验收。
 // 用法:node scripts/dogfood.mjs <模板短SHA>。只在临时目标仓装配与运行门禁。
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -26,6 +26,17 @@ const RUNTIME_FILES = [
   ['checks/platform-observer.test.mjs', 'scripts/checks/platform-observer.test.mjs'],
   ['checks/merge-executor.test.mjs', 'scripts/checks/merge-executor.test.mjs'],
 ];
+const NATIVE_WORKFLOW_FILES = [];
+const NATIVE_WORKFLOW_ROOT = join(REPO, 'skills/workflow');
+const walkNativeWorkflow = (rel = '') => {
+  for (const name of readdirSync(join(NATIVE_WORKFLOW_ROOT, rel))) {
+    const child = join(rel, name);
+    const abs = join(NATIVE_WORKFLOW_ROOT, child);
+    if (lstatSync(abs).isDirectory()) walkNativeWorkflow(child);
+    else NATIVE_WORKFLOW_FILES.push(child.replaceAll('\\', '/'));
+  }
+};
+walkNativeWorkflow();
 // 宿主配置目录名是**环境事实**,从模板目录读出来——本件不写它的字面量(写了就是产品内容里的外部名)。
 // 宿主目录取法:排序后断言**恰有一个**——取 [0] 在多宿主模板下会静默选错对象(readdir 顺序不保证)。
 const HOST_DIRS = readdirSync(join(TPL, 'hooks/host')).sort();
@@ -51,7 +62,7 @@ const V = {
   '{{temp-dir}}': '.scratch/',
   '{{persist-dir}}': 'docs/',
   '{{local-process-dir}}': '.agents/',
-  // 与 README 署名记录的 entryName 一致;本夹具不装包,此值只作 AGENTS.md 的显式回退条件
+  // Native pack 的固定入口;此值只作 AGENTS.md 的显式回退条件
   '{{workflow-entry}}': '.agents/skills/agent-workflow/SKILL.md',
   '{{exit-routing}}': '已说明下一阶段及其输入',
   '{{exit-wayfinding}}': '地图子票全部解决,已决区已回写',
@@ -152,18 +163,10 @@ function assembleTarget(root) {
     const text = readFileSync(join(TPL, 'stage-skills', name, 'SKILL.md'), 'utf8').replaceAll('{{template-commit}}', SHA);
     writes += writeChanged(root, `.agents/skills/${name}/SKILL.md`, text);
   }
-  const nativeRoot = join(REPO, 'skills/workflow');
-  const nativeFiles = [];
-  const walkNative = (rel = '') => {
-    for (const name of readdirSync(join(nativeRoot, rel))) {
-      const child = join(rel, name);
-      const abs = join(nativeRoot, child);
-      if (lstatSync(abs).isDirectory()) walkNative(child);
-      else nativeFiles.push(child.replaceAll('\\', '/'));
-    }
-  };
-  walkNative();
-  for (const rel of nativeFiles) writes += writeChanged(root, `.agents/skills/agent-workflow/${rel}`, readFileSync(join(nativeRoot, rel), 'utf8'));
+  for (const rel of NATIVE_WORKFLOW_FILES) {
+    const text = readFileSync(join(NATIVE_WORKFLOW_ROOT, rel), 'utf8').replaceAll('{{template-commit}}', SHA);
+    writes += writeChanged(root, `.agents/skills/agent-workflow/${rel}`, text);
+  }
   return writes + assembleValidator(root);
 }
 
@@ -184,7 +187,7 @@ function snapshot(root) {
   return JSON.stringify(rows);
 }
 
-// 本夹具显式不装外部执行包,验证基础资产及缺包时的手工回退；执行包另做真实装配验收。
+// 本夹具验证基础资产与 native workflow pack 的手工回退;宿主能力另做真实环境验收。
 // ── A. 干净目标仓:全新装配 ───────────────────────────────────────────────
 const A = mkdtempSync(join(TEMP, 'dogfood-clean-'));
 git(A, ['init', '-q']);
@@ -217,7 +220,12 @@ const stageTexts = STAGE_SKILLS.map((name) => {
 const stageStamped = stageTexts.filter((t) => t.includes('scaffold-stamp: agent-scaffold/templates/stage-skills/') && t.includes(`@${SHA}`)).length;
 check('阶段技能落位:七份逐一复制且印章已填', stageStamped === STAGE_SKILLS.length, `${stageStamped}/${STAGE_SKILLS.length}`);
 check('阶段技能无残留槽位', !/\{\{[a-z0-9-]+\}\}/.test(stageTexts.join('\n')));
-check('native workflow pack 已落地', existsSync(join(A, '.agents/skills/agent-workflow/SKILL.md')));
+const nativeSource = NATIVE_WORKFLOW_FILES.map((rel) => [rel, readFileSync(join(NATIVE_WORKFLOW_ROOT, rel), 'utf8').replaceAll('{{template-commit}}', SHA)]);
+const nativeParity = nativeSource.every(([rel, text]) => existsSync(join(A, `.agents/skills/agent-workflow/${rel}`))
+  && readFileSync(join(A, `.agents/skills/agent-workflow/${rel}`), 'utf8') === text);
+check('native workflow pack 完整复制且内容一致', nativeParity
+  && NATIVE_WORKFLOW_FILES.includes('SKILL.md')
+  && NATIVE_WORKFLOW_FILES.includes('CAPABILITIES.json'), `${NATIVE_WORKFLOW_FILES.length} files`);
 check('运行辅助资产默认只装只读件', runtimeWrites === 4
   && existsSync(join(A, 'scripts/automation-policy.mjs'))
   && existsSync(join(A, 'scripts/platform-observer.mjs'))
@@ -339,21 +347,9 @@ const actualChecks = Number(validatorOutput.match(/(\d+) checks, 0 failures, 0 f
 const configuredFloor = Number(readFileSync(join(E, 'scripts/validate.mjs'), 'utf8').match(/export const CHECK_FLOOR = (\d+);/)?.[1]);
 check('E:干净仓默认结构类门禁通过且达到登记基线', cleanValidator.status === 0 && cleanValidator.stdout.trim() === '' && validatorGate.status === 0 && configuredFloor === STRUCTURAL_FLOOR && actualChecks >= configuredFloor, `${validatorOutput}; floor=${configuredFloor}`);
 
-// ── F. 真正的只读预检不就绪时停止,不实现或调用下载器。 ────────────────────
-const F = mkdtempSync(join(TEMP, 'dogfood-offline-'));
-const beforeOffline = snapshot(F);
-const offline = spawnSync(process.execPath, [join(REPO, 'scripts/workflow-pack-check.mjs'), '--root', F, '--allow-not-installed'], {
-  encoding: 'utf8',
-  env: { ...process.env, HOME: F, USERPROFILE: F, XDG_CACHE_HOME: join(F, '.cache'), HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', ALL_PROXY: 'http://127.0.0.1:1', NO_PROXY: '', NODE_USE_ENV_PROXY: '1' },
-});
-if (offline.error) throw offline.error;
-const pack = JSON.parse(offline.stdout);
-const offlineWrites = offline.status === 0 && pack.status === 'ready' ? assembleTarget(F) : 0;
-check('F:无网络无缓存时预检未装配并停止,目标零写入', offline.status === 0 && pack.status === 'not-installed' && offlineWrites === 0 && snapshot(F) === beforeOffline, `核验=${pack.status}, exit=${offline.status}, 写入文件=${offlineWrites}`);
-
 const bad = RESULTS.filter((r) => !r.ok);
 console.log(`\n${RESULTS.length} 项核验,${bad.length} 项未过`);
-for (const root of [A, B, E, F]) {
+for (const root of [A, B, E]) {
   if (dirname(root) !== TEMP || realpathSync(root) !== root) throw new Error(`拒绝清理越界夹具: ${root}`);
   rmSync(root, { recursive: true, force: true });
 }

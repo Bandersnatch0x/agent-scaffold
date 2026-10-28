@@ -45,13 +45,13 @@ Every subcommand follows this sequence.
 
 1. Read `templates/agents/SLOTS.md` for files, destinations, parameters, slots, optional sections, and stamp rules.
 2. Inventory project files and pass the tracked-clean gate before choosing new, current, stale, dirty, or collision paths.
-3. Determine language, multi-agent execution, and whether the pinned workflow package is enabled. Use repository facts where possible.
+3. Determine language and multi-agent execution. Use repository facts where possible.
 4. Scan for gate commands, document locations, tracker routing, local process paths, and existing ignore rules. Produce prefilled slot proposals.
 5. Present unresolved slots as one numbered batch with recommended values. The gate command is mandatory.
 6. Prepare collision drafts and dirty-stamp drafts. Do not write them until their file diffs are approved.
 7. Assemble each approved file, replace slots, process optional sections, remove assembly instructions, normalize to exactly one trailing newline, and preserve the stamp.
 8. Copy the seven stage skills into `.agents/skills/`. Treat them as local-plane assets and apply the same ignore rules.
-9. Copy the native workflow pack from `skills/workflow/` to `.agents/skills/agent-workflow/`. Keep its files local to the target project and verify the entry exists.
+9. Copy the native workflow pack from `skills/workflow/` to `.agents/skills/agent-workflow/`, replace each native stamp placeholder with the source commit, and verify the complete file set and entry.
 10. Run the confirmed gate command in the actual target repository. A non-zero result must be reported as dirty inventory, bad slots, or missing configuration, with the original violation lines. Never relabel red as green.
 
 The local process directory must be ignored together with one complete pass over process artifacts, build caches, and external install artifacts. Merge that change without reordering existing ignore rules.

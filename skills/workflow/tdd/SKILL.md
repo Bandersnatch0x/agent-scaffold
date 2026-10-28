@@ -2,8 +2,15 @@
 name: tdd
 description: Fix a bug or add a small behavior through a failing observable test, the smallest root-cause change, and a passing regression check. Use when a cheap local test seam exists.
 ---
+<!-- scaffold-stamp: agent-scaffold/skills/workflow/tdd/SKILL.md@{{template-commit}} -->
 
 # Test-First Fix
+
+## When to use
+
+- A cheap public seam can reproduce the missing or broken behavior.
+- A bug needs a regression test before the root-cause fix.
+- A small behavior change can be verified with a focused observable assertion.
 
 ## How to use
 

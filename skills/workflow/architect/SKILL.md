@@ -2,6 +2,7 @@
 name: architect
 description: Design a non-trivial change before implementation by tracing the existing system, defining data shapes and module boundaries, and comparing viable whole-system designs. Use when a change crosses boundaries or a local patch would create a new abstraction.
 ---
+<!-- scaffold-stamp: agent-scaffold/skills/workflow/architect/SKILL.md@{{template-commit}} -->
 
 # Architect
 

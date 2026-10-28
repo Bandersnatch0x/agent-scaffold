@@ -23,10 +23,6 @@ export const config = {
     'CLAUDE_[A-Z_]+',
     'descriptionZh',
   ],
-  // 只允许 README 的来源引用行,不放宽正文或其他文件。
-  allowPatternsByFile: {
-    'README.md': ['^\\[workflow-source\\]: https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?$'],
-  },
   // 豁免面:词根表自身(自动)与词汇判定件本身——它整篇就是允许清单的字面量,不豁免即自曝
   // 豁免面还含:冻结票况快照——它的字段值是本仓历史议题题名,属数据不是产品措辞
   exempt: ['scripts/checks/lexical.mjs', 'incubator/workflow-view/census.json'],

@@ -3,10 +3,26 @@ name: agent-workflow
 description: Route coding work through the repository's native investigation, design, implementation, review, and acceptance skills. Use for any non-trivial coding task; do not use it for a narrow one-step question.
 disable-model-invocation: true
 ---
+<!-- scaffold-stamp: agent-scaffold/skills/workflow/SKILL.md@{{template-commit}} -->
 
 # Native Agent Workflow
 
 This is the repository's self-contained workflow router. It does not depend on an external skill package or model-specific plugin.
+
+The capability inventory is in `CAPABILITIES.json`. It distinguishes native assets, project stage assets, and host-dependent capabilities.
+
+## When to use
+
+- A coding task needs investigation, design, implementation, review, or acceptance.
+- A task crosses more than one file, caller, state owner, or external contract.
+- A narrow request is unclear enough that the next safe step is not obvious.
+
+## How to use
+
+1. Read the project rules, glossary, decisions, ticket, and acceptance gate first.
+2. Choose the smallest route that matches the task and load only the required leaf skill.
+3. Keep project-specific stage skills and host capabilities separate from this native pack.
+4. Verify the real artifact, inspect the diff, and report what was not run before delivery.
 
 ## Route
 
@@ -15,10 +31,14 @@ This is the repository's self-contained workflow router. It does not depend on a
 - An investigation goes to `how` or `research`; a design-rationale question goes to `why`.
 - A settled requirement goes to `charter`, then `slice`.
 - A bug goes to diagnosis, then `tdd` or `build`.
-- A structural or cross-module change goes to architecture and, when risk is material, blast-radius analysis.
+- A refactor goes to `refactor`; a performance problem goes to `benchmark` before changing code.
+- An empirical fork goes to `prototype`; a domain or terminology problem goes to `domain-modeling`.
+- A large or unattended effort goes to `figure-it-out`; long-running work keeps a `show-me-your-work` trail.
+- A structural or cross-module change goes to `architect` and, when risk is material, `blast-radius` analysis.
 - Implementation goes to `build`.
-- Review goes to the acceptance stage; contested or high-risk review requires an independent challenge pass.
-- Parallel work uses only verified host dispatch and disjoint write sets.
+- Review goes to `code-review` and then the acceptance stage; contested or high-risk review requires `interrogate`.
+- Parallel work goes to `swarm` and uses only verified host dispatch and disjoint write sets.
+- Repeated mistakes go to `correct`; completed sessions go to `reflect` when a rule or gate may need to change.
 - Acceptance goes to `gate`. Delivery closeout goes to `ship`.
 
 ## Operating rules

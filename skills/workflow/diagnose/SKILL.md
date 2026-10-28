@@ -2,8 +2,15 @@
 name: diagnose
 description: Diagnose a reported bug or performance problem by reproducing it, tracing the first broken invariant, and separating facts from hypotheses. Use before fixing an unknown failure or regression.
 ---
+<!-- scaffold-stamp: agent-scaffold/skills/workflow/diagnose/SKILL.md@{{template-commit}} -->
 
 # Diagnose
+
+## When to use
+
+- A failure, regression, or unexpected result has an unknown cause.
+- The same symptom has received more than one local patch.
+- A performance report lacks a trustworthy reproduction or baseline.
 
 ## How to use
 

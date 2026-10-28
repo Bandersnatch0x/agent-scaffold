@@ -2,8 +2,15 @@
 name: interrogate
 description: Stress-test a design or change from independent correctness, security, specification, and maintainability angles. Use when the decision is contested or the cost of being wrong is high.
 ---
+<!-- scaffold-stamp: agent-scaffold/skills/workflow/interrogate/SKILL.md@{{template-commit}} -->
 
 # Interrogate
+
+## When to use
+
+- Two viable designs remain and the tradeoff is material.
+- A high-risk change needs an adversarial pass before delivery.
+- Reviewers disagree and direct evidence is needed to resolve the disagreement.
 
 ## How to use
 
