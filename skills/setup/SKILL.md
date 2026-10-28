@@ -11,7 +11,7 @@ Assemble agent assets from this repository into the current project. Each subcom
 
 | Command | Installs |
 | --- | --- |
-| `/setup agents` | Root agent rules, thin `CLAUDE.md`, workflow and tracker documents, seven stage skills, and the pinned local workflow package by default. |
+| `/setup agents` | Root agent rules, thin `CLAUDE.md`, workflow and tracker documents, the native workflow pack, and seven stage skills. No external workflow package is required. |
 | `/setup runtime` | Read-only authorization and platform-observer assets by default. The remote-writing merge executor requires explicit opt-in. |
 | `/setup skill <name>` | One skill skeleton. |
 | `/setup plugin <name>` | One plugin skeleton with manifests and a skill directory. |
@@ -51,7 +51,8 @@ Every subcommand follows this sequence.
 6. Prepare collision drafts and dirty-stamp drafts. Do not write them until their file diffs are approved.
 7. Assemble each approved file, replace slots, process optional sections, remove assembly instructions, normalize to exactly one trailing newline, and preserve the stamp.
 8. Copy the seven stage skills into `.agents/skills/`. Treat them as local-plane assets and apply the same ignore rules.
-9. Run the confirmed gate command in the actual target repository. A non-zero result must be reported as dirty inventory, bad slots, or missing configuration, with the original violation lines. Never relabel red as green.
+9. Copy the native workflow pack from `skills/workflow/` to `.agents/skills/agent-workflow/`. Keep its files local to the target project and verify the entry exists.
+10. Run the confirmed gate command in the actual target repository. A non-zero result must be reported as dirty inventory, bad slots, or missing configuration, with the original violation lines. Never relabel red as green.
 
 The local process directory must be ignored together with one complete pass over process artifacts, build caches, and external install artifacts. Merge that change without reordering existing ignore rules.
 

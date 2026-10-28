@@ -1,6 +1,6 @@
-# Workflow Package Installation
+# Legacy External Workflow Package Compatibility
 
-This reference is used by `/setup agents` when the pinned workflow package is enabled. It does not start services, connectors, or real merges.
+This reference is only for checking an already-installed legacy package. The default `/setup agents` path uses the native workflow pack and does not download, install, or depend on this package. It does not start services, connectors, or real merges.
 
 ## Source
 

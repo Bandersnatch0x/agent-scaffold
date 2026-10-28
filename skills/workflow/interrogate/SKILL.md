@@ -1,0 +1,20 @@
+---
+name: interrogate
+description: Stress-test a design or change from independent correctness, security, specification, and maintainability angles. Use when the decision is contested or the cost of being wrong is high.
+---
+
+# Interrogate
+
+## How to use
+
+1. State the intent and the decision under pressure.
+2. Ask independent reviewers to challenge the same evidence.
+3. Normalize findings, identify agreement and disagreement, and check each finding against the code.
+4. Classify findings as act on, consider, noted, or dismissed with a reason.
+5. Do not let majority vote replace lead judgment or direct evidence.
+
+## Boundaries
+
+- Do not auto-apply reviewer suggestions.
+- Do not dismiss a lone finding without checking it.
+- Do not use review to invent new product scope.

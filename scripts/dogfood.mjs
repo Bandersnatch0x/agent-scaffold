@@ -52,7 +52,7 @@ const V = {
   '{{persist-dir}}': 'docs/',
   '{{local-process-dir}}': '.agents/',
   // 与 README 署名记录的 entryName 一致;本夹具不装包,此值只作 AGENTS.md 的显式回退条件
-  '{{workflow-entry}}': '.agents/skills/pstack-workflow/SKILL.md',
+  '{{workflow-entry}}': '.agents/skills/agent-workflow/SKILL.md',
   '{{exit-routing}}': '已说明下一阶段及其输入',
   '{{exit-wayfinding}}': '地图子票全部解决,已决区已回写',
   '{{exit-grilling}}': '无未决硬门,授权内取舍及用户裁决与术语已入落点',
@@ -152,6 +152,18 @@ function assembleTarget(root) {
     const text = readFileSync(join(TPL, 'stage-skills', name, 'SKILL.md'), 'utf8').replaceAll('{{template-commit}}', SHA);
     writes += writeChanged(root, `.agents/skills/${name}/SKILL.md`, text);
   }
+  const nativeRoot = join(REPO, 'skills/workflow');
+  const nativeFiles = [];
+  const walkNative = (rel = '') => {
+    for (const name of readdirSync(join(nativeRoot, rel))) {
+      const child = join(rel, name);
+      const abs = join(nativeRoot, child);
+      if (lstatSync(abs).isDirectory()) walkNative(child);
+      else nativeFiles.push(child.replaceAll('\\', '/'));
+    }
+  };
+  walkNative();
+  for (const rel of nativeFiles) writes += writeChanged(root, `.agents/skills/agent-workflow/${rel}`, readFileSync(join(nativeRoot, rel), 'utf8'));
   return writes + assembleValidator(root);
 }
 
@@ -205,6 +217,7 @@ const stageTexts = STAGE_SKILLS.map((name) => {
 const stageStamped = stageTexts.filter((t) => t.includes('scaffold-stamp: agent-scaffold/templates/stage-skills/') && t.includes(`@${SHA}`)).length;
 check('阶段技能落位:七份逐一复制且印章已填', stageStamped === STAGE_SKILLS.length, `${stageStamped}/${STAGE_SKILLS.length}`);
 check('阶段技能无残留槽位', !/\{\{[a-z0-9-]+\}\}/.test(stageTexts.join('\n')));
+check('native workflow pack 已落地', existsSync(join(A, '.agents/skills/agent-workflow/SKILL.md')));
 check('运行辅助资产默认只装只读件', runtimeWrites === 4
   && existsSync(join(A, 'scripts/automation-policy.mjs'))
   && existsSync(join(A, 'scripts/platform-observer.mjs'))

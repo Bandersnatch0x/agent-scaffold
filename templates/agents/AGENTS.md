@@ -18,7 +18,7 @@
 <!-- 装配指引:工程技能的入口锚点,四行只指路不复制内容;与开工前指针同源,改路径两处同改。填毕删除本注释。 -->
 - 票据与分诊:票、Log 纪律与五分诊角色→标签映射见 `{{agents-doc-dir}}/issue-tracker.md`(分诊按「来票分诊」表角色行事,标签用「本仓标签」列)。
 - 领域文档:术语表 {{glossary-landing}},已确认裁决 {{decision-landing}};消费规则见 `{{agents-doc-dir}}/domain.md`。
-- 工作流:本仓阶段出口与横切约束见 `{{agents-doc-dir}}/dev-workflow.md`;具体任务优先读取 `{{workflow-entry}}`,缺失则明确报告并按 `{{agents-doc-dir}}/execution.md` 手工执行。已安装入口展开通用步骤时,不再叠加执行一遍镜像配方。
+- 工作流:本仓阶段出口与横切约束见 `{{agents-doc-dir}}/dev-workflow.md`;具体任务优先读取 `{{workflow-entry}}`,缺失则明确报告并按 `{{agents-doc-dir}}/execution.md` 手工执行。工作流入口由本仓 native workflow pack 提供,不依赖外部包。
 
 ## 工作规则
 
