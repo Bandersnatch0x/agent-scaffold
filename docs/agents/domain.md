@@ -1,3 +1,4 @@
+<!-- scaffold-stamp: agent-scaffold/templates/agents/domain.md@bfba1ac -->
 # 领域文档消费规则
 
 工程类技能在本仓探索、产文时的领域文档读取约定。

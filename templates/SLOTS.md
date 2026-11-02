@@ -7,7 +7,7 @@
 - **`{{kebab-case-slot}}` = 必填槽位**:装配时由 agent 扫描目标仓库或询问用户后整体替换(含双花括号)。
 - **装配指引注释 = 现场说明,填毕即删**:Markdown 正文用 `<!-- 装配指引:… -->`,frontmatter/YAML 用行内 `# …`。
 - **变体选择用文件,不用条件块**:模型自动调用型 = `SKILL.md`(默认,占官名);命令型 = `SKILL.command.md`;验证型 = `SKILL.verification.md`;审查型 = `SKILL.review.md`。四种变体均在装配时改名为 `SKILL.md`,同一技能只选一种。变体开关(已裁):装配调用词已指明类型则免问;未指明则问答一问,默认自动调用型。
-- **骨架落点跟随运行目录(已裁)**:在目标项目运行 = `<项目根>/.agents/skills/<name>`(项目技能,宿主原生读取);在脚手架仓运行 = `incubator/<name>`(孵化技能,毕业主路径见 `templates/skill/GRADUATION.md`)。**阶段技能不走毕业路**:七份已成文并住 `templates/stage-skills/`,由 `/setup agents` 整目录复制,登记见其 `SLOTS.md`。
+- **骨架落点跟随运行目录(已裁)**:在目标项目运行 = `<项目根>/.agents/skills/<name>`(项目技能,宿主原生读取);在脚手架仓运行 = `incubator/<name>`(孵化技能,毕业主路径见 `templates/skill/GRADUATION.md`)。**阶段技能不走毕业路**:七份已成文并住 `templates/stage-skills/`,由 `/setup agents` 整目录复制,登记见其 `SLOTS.md`。浏览器验证技能是已成文的 `templates/skill/verify/`,由 `/setup verify` 复制且不走毕业路。
 - **印章行保留**:`<!-- scaffold-stamp: agent-scaffold/<模板路径>@{{template-commit}} -->` 是装配产物的出处注记,填 commit 后不删。印章紧跟 frontmatter 闭合线之后——frontmatter 必须居文件首行,注释置前会破坏解析。
 - **JSON 清单无注释语法**:装配指引写在 `templates/plugin/README.md`;印章不入 JSON,整套 plugin 骨架的印章由其内 SKILL.md 承载;不需要的建议字段整行删除。
 - `templates/skill/GRADUATION.md` 是操作手册而非装配模板:其中 `{{skill-name}}` 等记号执行时通替,不走装配流程,不带印章槽。

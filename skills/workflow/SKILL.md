@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 This is the repository's self-contained workflow router. It does not depend on an external skill package or model-specific plugin.
 
-The capability inventory is in `CAPABILITIES.json`. It distinguishes native assets, project stage assets, and host-dependent capabilities.
+The capability inventory is in `CAPABILITIES.json`. It distinguishes implementation ownership from discovery, dependency, runtime, and evidence states.
 
 ## When to use
 
@@ -22,7 +22,8 @@ The capability inventory is in `CAPABILITIES.json`. It distinguishes native asse
 1. Read the project rules, glossary, decisions, ticket, and acceptance gate first.
 2. Choose the smallest route that matches the task and load only the required leaf skill.
 3. Keep project-specific stage skills and host capabilities separate from this native pack.
-4. Verify the real artifact, inspect the diff, and report what was not run before delivery.
+4. Treat `runtime: passed` as the only runtime success claim. An asset path or `discovery: verified` entry does not prove that a user-facing capability works.
+5. Verify the real artifact, inspect the diff, and report what was not run before delivery.
 
 ## Route
 
@@ -37,6 +38,7 @@ The capability inventory is in `CAPABILITIES.json`. It distinguishes native asse
 - A structural or cross-module change goes to `architect` and, when risk is material, `blast-radius` analysis.
 - Implementation goes to `build`.
 - Review goes to `code-review` and then the acceptance stage; contested or high-risk review requires `interrogate`.
+- Ordinary delivery closes as `build -> code-review -> pr -> retro -> gate -> ship`.
 - Parallel work goes to `swarm` and uses only verified host dispatch and disjoint write sets.
 - Repeated mistakes go to `correct`; completed sessions go to `reflect` when a rule or gate may need to change.
 - Acceptance goes to `gate`. Delivery closeout goes to `ship`.

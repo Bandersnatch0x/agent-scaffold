@@ -1,9 +1,7 @@
 // 本仓自加(不在装配模板内):装配件与母版的内容级比对,纯函数,不做 I/O。
 // 章节级只能证明节在不在,证明不了节里的字对不对;这一件补后一半。
 // 边界:槽位按通配处理,槽位里填了什么不可核,能核的只是槽位周围的固定文字。
-import { OPTIONAL_MARKER } from './assembly-drift.mjs';
-
-const HEADING = /^##\s+(.+?)\s*$/;
+import { HEADING, OPTIONAL_MARKER } from './_support.mjs';
 // 槽位与「(按后端填)」都是装配期要被替换掉的占位,比对时一律通配。
 const PLACEHOLDER = /\{\{[^}]+\}\}|\(按后端填\)/;
 const PLACEHOLDER_ALL = /\{\{[^}]+\}\}|\(按后端填\)/g;

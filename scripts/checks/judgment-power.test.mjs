@@ -26,8 +26,8 @@ process.once('exit', () => {
 });
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { CHECK_FLOOR } from '../validate.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { CHECK_FLOOR, NESTED_ENV } from '../validate.mjs';
 
 const CHECKS_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO = join(CHECKS_DIR, '..', '..');
@@ -75,6 +75,8 @@ function gate() {
   delete env.NODE_TEST_WORKER_ID;
   delete env.VALIDATE_ROOT;
   delete env.VALIDATE_CHECKS_DIR;
+  // 本文件验的是最外层门禁的判定力,嵌套标记会让自测调度被跳过
+  delete env[NESTED_ENV];
   const r = spawnSync(process.execPath, [join(COPY, 'scripts', 'validate.mjs')], { encoding: 'utf8', env, cwd: COPY });
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
@@ -220,13 +222,26 @@ test('判定力:归属类 —— 新文件不属于任何已声明集合', () =>
   );
 });
 
-test('判定力:失败安全 —— 件数棘轮(删件不改基线)', () => {
-  // 基线数的是 checks[] 条目,夹具数的是文件,两者不等;按文件数算会得到负数或零,
-  // 负偏移的 slice 会静默删掉几乎全部件而不是报错,夹具就变成了误通过。
+test('判定力:失败安全 —— 件数棘轮(删件不改基线)', async () => {
+  // 基线的分母是 checks[] **条目**,不是文件数。两者此刻恰好相等纯属巧合:
+  // 辅助件贡献 0 条,structural 一件贡献 4 条。故按条目算该删到哪个文件,
+  // 不拿文件数去凑条目基线——否则增一件字母序靠前的辅助件,夹具就悄悄失效。
   const dir = 'scripts/checks';
-  const files = readdirSync(path(dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
-  const total = files.length;
-  const victims = files.slice(0, Math.max(1, total - CHECK_FLOOR + 1));
+  const files = readdirSync(path(dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs')).sort();
+  const counts = [];
+  for (const f of files) {
+    const mod = await import(pathToFileURL(path(`${dir}/${f}`)).href);
+    counts.push([f, (mod.checks ?? []).length]);
+  }
+  const total = counts.reduce((n, [, c]) => n + c, 0);
+  assert.ok(total >= CHECK_FLOOR, `副本判定面 ${total} 条已低于基线 ${CHECK_FLOOR},夹具失去意义`);
+  const victims = [];
+  let remaining = total;
+  for (const [f, entryCount] of counts) {
+    if (remaining < CHECK_FLOOR) break;
+    victims.push(f);
+    remaining -= entryCount;
+  }
   assert.ok(victims.length > 0, '件数棘轮夹具没有可删的件,失去意义');
   const saved = new Map(victims.map((f) => [f, readFileSync(path(`${dir}/${f}`))]));
   for (const f of victims) rmSync(path(`${dir}/${f}`));

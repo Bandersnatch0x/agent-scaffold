@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { assemble } from './checks/assembler.mjs';
 
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));        // scripts/ 的上一级 = 本仓
 const SHA = process.argv[2];
@@ -16,8 +17,12 @@ const TPL = join(REPO, 'templates');
 const TEMP = realpathSync(tmpdir());
 const STRUCTURAL_FLOOR = 3;
 const agentsFiles = ['AGENTS.md', 'CLAUDE.md', 'docs/agents/dev-workflow.md', 'docs/agents/issue-tracker.md', 'docs/agents/domain.md', 'docs/agents/execution.md'];
-// 阶段技能:随 agents 装配整目录复制进本地面技能目录,无槽位,只填印章
-const STAGE_SKILLS = ['chart', 'drill', 'charter', 'slice', 'build', 'gate', 'ship'];
+// 阶段技能:随 agents 装配整目录复制进本地面技能目录,无槽位,只填印章。
+// 名册与能力矩阵同源——矩阵的 stage 条目 asset 是装配落点 `<本地进程目录>/skills/<名>/SKILL.md`,
+// 取倒数第二段即技能名。夹具不再持有第二份七人名单。
+const STAGE_SKILLS = JSON.parse(readFileSync(join(REPO, 'skills/workflow/CAPABILITIES.json'), 'utf8'))
+  .capabilities.filter((entry) => entry.implementation === 'stage')
+  .map((entry) => entry.asset.split('/').at(-2));
 const RUNTIME_FILES = [
   ['automation-policy.mjs', 'scripts/automation-policy.mjs'],
   ['platform-observer.mjs', 'scripts/platform-observer.mjs'],
@@ -37,6 +42,17 @@ const walkNativeWorkflow = (rel = '') => {
   }
 };
 walkNativeWorkflow();
+const VERIFY_FILES = [];
+const VERIFY_ROOT = join(REPO, 'templates/skill/verify');
+const walkVerify = (rel = '') => {
+  for (const name of readdirSync(join(VERIFY_ROOT, rel))) {
+    const child = join(rel, name);
+    const abs = join(VERIFY_ROOT, child);
+    if (lstatSync(abs).isDirectory()) walkVerify(child);
+    else if (child.replaceAll('\\', '/') !== 'SLOTS.md') VERIFY_FILES.push(child.replaceAll('\\', '/'));
+  }
+};
+walkVerify();
 // 宿主配置目录名是**环境事实**,从模板目录读出来——本件不写它的字面量(写了就是产品内容里的外部名)。
 // 宿主目录取法:排序后断言**恰有一个**——取 [0] 在多宿主模板下会静默选错对象(readdir 顺序不保证)。
 const HOST_DIRS = readdirSync(join(TPL, 'hooks/host')).sort();
@@ -76,6 +92,12 @@ const V = {
   '{{triage-label-agent}}': 'ready-for-agent',
   '{{triage-label-human}}': 'help wanted',
   '{{triage-label-skip}}': 'wontfix',
+  // 非 agents 装配面的槽位:钩子与校验器模板各占几格。缺一个装配器就抛错,不会静默留 {{…}}。
+  '{{quick-checks}}': "'node scripts/validate.mjs'",
+  '{{autofix-commands}}': '# 快修式:本仓无自动修复作业',
+  '{{guard-patterns}}': '*"push --force"*|*"push -f"*|*"reset --hard"*|*"clean -fd"*|*"branch -D"*',
+  '{{check-count-floor}}': String(STRUCTURAL_FLOOR),
+  '{{skip-dirs}}': "['.git', '.scratch', '.agents', 'node_modules']",
   '{{template-commit}}': SHA,
 };
 for (const k of ['routing', 'nudge', 'debate']) V[`{{cmd-${k}}}`] = '手动';
@@ -83,31 +105,14 @@ for (const k of ['routing', 'nudge', 'debate']) V[`{{cmd-${k}}}`] = '手动';
 const STAGE_BINDING = { wayfinding: 'chart', grilling: 'drill', spec: 'charter', tickets: 'slice', implement: 'build', review: 'gate' };
 for (const [k, name] of Object.entries(STAGE_BINDING)) V[`{{cmd-${k}}}`] = `\`${name}\``;
 
-/** 装配一份 md 模板:填槽 → 删装配指引注释 → 关掉未启用的可选段 → 盖印章。 */
-function assemble(md, { dropMultiAgent = true, dropLocalTickets = true } = {}) {
-  let t = md;
-  // 可选段:不启用则连标记整段删除
-  if (dropMultiAgent) t = t.replace(/<!-- 可选段:多代理执行 开 -->[\s\S]*?<!-- 可选段:多代理执行 关闭 -->\n?/g, '');
-  if (dropLocalTickets) t = t.replace(/<!-- 可选段:本地票格式 开 -->[\s\S]*?<!-- 可选段:本地票格式 关闭 -->\n?/g, '');
-  // 逐行:删装配指引注释(含其续行),再填槽
-  const out = [];
-  let guide = false;
-  for (const line of t.split('\n')) {
-    if (/^\s*<!--\s*装配指引/.test(line) || /<!--\s*装配指引/.test(line)) {
-      guide = !/-->/.test(line);            // 单行指引直接丢;多行的进入续行吞并
-      continue;
-    }
-    if (guide) { if (/-->/.test(line)) guide = false; continue; }
-    out.push(line.replace(/\{\{[a-z0-9-]+\}\}/g, (m) => (m in V ? V[m] : m)));
-  }
-  t = out.join('\n');
-  // 删段/删指引之后把文件尾归一为**恰好一个换行**:被删的可选段前面常有一个空行,
-  // 不归一就会以两个换行结尾——LF 检出会当场被「文件尾」判定报出,CRLF 恰好掩盖它(CI 首跑即踩)。
-  t = t.replace(/\n+$/, '\n');
-  // 无生成器 → 删「生成物勿手改」条
-  t = t.split('\n').filter((l) => !l.includes('生成物勿手改')).join('\n');
-  return t;
-}
+// 装配参数:可选段取舍与按条件删除的规则条。段名与规则条写模板里的**字面量**,
+// 不折成布尔开关——旧实现的 dropMultiAgent / dropLocalTickets 就是把模板内容抄进代码,
+// 模板改了代码不知道。
+const ASSEMBLY = {
+  slots: V,
+  optionalSections: { 多代理执行: 'off', 本地票格式: 'off' },
+  dropRules: ['生成物勿手改'],
+};
 
 function git(cwd, args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -126,10 +131,8 @@ function writeChanged(root, rel, text) {
 function assembleValidator(root) {
   let writes = 0;
   for (const rel of ['scripts/validate.mjs', 'scripts/checks/structural.mjs', 'scripts/checks/structural.test.mjs']) {
-    const text = readFileSync(join(TPL, rel.replace(/^scripts\//, 'validator/')), 'utf8')
-      .split('\n').filter((line) => !/^\/\/ 装配指引/.test(line)).join('\n')
-      .replace(/export const CHECK_FLOOR = 5;/, `export const CHECK_FLOOR = ${STRUCTURAL_FLOOR};`)
-      .replaceAll('{{template-commit}}', SHA);
+    const text = assemble(readFileSync(join(TPL, rel.replace(/^scripts\//, 'validator/')), 'utf8'), ASSEMBLY)
+      .replace(/export const CHECK_FLOOR = 5;/, `export const CHECK_FLOOR = ${STRUCTURAL_FLOOR};`);
     writes += writeChanged(root, rel, text);
   }
   return writes;
@@ -139,7 +142,7 @@ function assembleRuntime(root, { enableExecutor = false } = {}) {
   let writes = 0;
   for (const [source, target] of RUNTIME_FILES) {
     if (!enableExecutor && /merge-executor/.test(source)) continue;
-    const text = readFileSync(join(TPL, 'runtime', source), 'utf8').replaceAll('{{template-commit}}', SHA);
+    const text = assemble(readFileSync(join(TPL, 'runtime', source), 'utf8'), ASSEMBLY);
     writes += writeChanged(root, target, text);
   }
   return writes;
@@ -148,26 +151,33 @@ function assembleRuntime(root, { enableExecutor = false } = {}) {
 function assembleTarget(root) {
   let writes = 0;
   for (const rel of agentsFiles) {
-    writes += writeChanged(root, rel, assemble(readFileSync(join(TPL, 'agents', rel.split('/').at(-1)), 'utf8')));
+    writes += writeChanged(root, rel, assemble(readFileSync(join(TPL, 'agents', rel.split('/').at(-1)), 'utf8'), ASSEMBLY));
   }
-  const pre = assemble(readFileSync(join(TPL, 'hooks/git/pre-commit'), 'utf8')).replaceAll('{{quick-checks}}', "'node scripts/validate.mjs'");
-  writes += writeChanged(root, '.githooks/pre-commit', pre.split('\n').filter((l) => !/^\s*#\s{2,}|^\s*#\s*\d+\.|^\s*#\s+echo|^\s*#\s+期望/.test(l)).join('\n'));
+  writes += writeChanged(root, '.githooks/pre-commit', assemble(readFileSync(join(TPL, 'hooks/git/pre-commit'), 'utf8'), ASSEMBLY));
   writes += writeChanged(root, '.gitattributes', '.githooks/** eol=lf\n');
-  const guard = readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'guard-command'), 'utf8').replaceAll('{{guard-patterns}}', '*"push --force"*|*"push -f"*|*"reset --hard"*|*"clean -fd"*|*"branch -D"*');
-  writes += writeChanged(root, `${HOST_DIR}/guard-command`, guard.replaceAll('{{template-commit}}', SHA));
+  writes += writeChanged(root, `${HOST_DIR}/guard-command`, assemble(readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'guard-command'), 'utf8'), ASSEMBLY));
   const fragment = JSON.parse(readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'hooks.fragment.json'), 'utf8'));
   writes += writeChanged(root, `${HOST_DIR}/settings.local.json`, JSON.stringify(fragment, null, 2) + '\n');
   writes += writeChanged(root, '.gitignore', `.scratch/\n.agents/\n${HOST_DIR}/settings.local.json\n${HOST_DIR}/guard-command\n`);
   // 阶段技能:整目录复制进本地面技能目录;唯一装配动作是把 SKILL.md 印章行的槽位填成本次模板执行值
   for (const name of STAGE_SKILLS) {
-    const text = readFileSync(join(TPL, 'stage-skills', name, 'SKILL.md'), 'utf8').replaceAll('{{template-commit}}', SHA);
+    const text = assemble(readFileSync(join(TPL, 'stage-skills', name, 'SKILL.md'), 'utf8'), ASSEMBLY);
     writes += writeChanged(root, `.agents/skills/${name}/SKILL.md`, text);
   }
   for (const rel of NATIVE_WORKFLOW_FILES) {
-    const text = readFileSync(join(NATIVE_WORKFLOW_ROOT, rel), 'utf8').replaceAll('{{template-commit}}', SHA);
+    const text = assemble(readFileSync(join(NATIVE_WORKFLOW_ROOT, rel), 'utf8'), ASSEMBLY);
     writes += writeChanged(root, `.agents/skills/agent-workflow/${rel}`, text);
   }
   return writes + assembleValidator(root);
+}
+
+function assembleVerify(root) {
+  let writes = 0;
+  for (const rel of VERIFY_FILES) {
+    const text = assemble(readFileSync(join(VERIFY_ROOT, rel), 'utf8'), ASSEMBLY);
+    writes += writeChanged(root, `.agents/skills/verify/${rel}`, text);
+  }
+  return writes;
 }
 
 function snapshot(root) {
@@ -199,6 +209,7 @@ git(A, ['add', '-A']);
 git(A, ['commit', '-q', '-m', 'baseline']);
 
 assembleTarget(A);
+const verifyWrites = assembleVerify(A);
 const runtimeWrites = assembleRuntime(A);
 const docDir = join(A, 'docs/agents');
 const readAll = (files) => files.map((f) => readFileSync(join(A, f), 'utf8'));
@@ -230,6 +241,11 @@ check('运行辅助资产默认只装只读件', runtimeWrites === 4
   && existsSync(join(A, 'scripts/automation-policy.mjs'))
   && existsSync(join(A, 'scripts/platform-observer.mjs'))
   && !existsSync(join(A, 'scripts/merge-executor.mjs')));
+const verifyRun = spawnSync(process.execPath, ['.agents/skills/verify/scripts/run.mjs', 'doctor', '--cdp', 'http://127.0.0.1:1'], { cwd: A, encoding: 'utf8', timeout: 5000 });
+check('浏览器验证资产装配且无浏览器时失败关闭', verifyWrites === VERIFY_FILES.length
+  && existsSync(join(A, '.agents/skills/verify/SKILL.md'))
+  && verifyRun.status === 4
+  && readdirSync(join(A, '.scratch', 'verify')).length === 1, `files=${VERIFY_FILES.length}; exit=${verifyRun.status}`);
 
 // 判据二:项目面 / 本地面归属
 const status = git(A, ['status', '--porcelain', '-uall']).stdout;
@@ -246,7 +262,8 @@ check('忽略规则可核验(git check-ignore 命中)', ignored);
 
 // 判据四/五:个人 vs 项目 tracker 边界
 const trackerDoc = readFileSync(join(docDir, 'issue-tracker.md'), 'utf8');
-check('个人面与项目面规则已装配', trackerDoc.includes('个人面与项目面') && trackerDoc.includes('永不') && trackerDoc.includes('不与') === false || trackerDoc.includes('永不写入正式 tracker'));
+// 措辞里「永不」与「写入正式 tracker」之间夹着 Markdown 强调符,故不能按连续串匹配。
+check('个人面与项目面规则已装配', trackerDoc.includes('个人面与项目面') && /永不[\s\S]{0,4}写入正式 tracker/.test(trackerDoc));
 check('个人事项不建远端议题(文案明确)', /不为个人事项创建或更新议题/.test(trackerDoc));
 check('项目级仍走正式 tracker(文案明确)', /项目级共享工作、正式规格与已确认裁决走/.test(trackerDoc));
 
@@ -295,7 +312,7 @@ writeFileSync(join(B, 'AGENTS.md'), bespoke);
 git(B, ['add', '-A']);
 // 合并草案:以模板为骨,吸收存量条目,并附吸收/未吸收清单(此处不落盘——等批准)
 const absorbed = ['# 目标仓规则', '- 只跑 pnpm,不用 npm', '- 提交信息用中文'];
-const draft = assemble(readFileSync(join(TPL, 'agents/AGENTS.md'), 'utf8')) + `\n## 仓内既有约定(吸收自存量 AGENTS.md)\n\n${absorbed.slice(1).map((l) => `${l}`).join('\n')}\n`;
+const draft = assemble(readFileSync(join(TPL, 'agents/AGENTS.md'), 'utf8'), ASSEMBLY) + `\n## 仓内既有约定(吸收自存量 AGENTS.md)\n\n${absorbed.slice(1).map((l) => `${l}`).join('\n')}\n`;
 mkdirSync(join(REPO, '.scratch'), { recursive: true }); // 干净检出里没有该目录(本地有),不建即 ENOENT
 writeFileSync(join(REPO, '.scratch/dogfood-merge-draft.md'), draft);
 writeFileSync(join(REPO, '.scratch/dogfood-merge-list.md'), `吸收清单:${absorbed.length}/3 条\n未吸收清单:(空)\n`);
@@ -328,7 +345,7 @@ check('装配产物零外部产品名(自扫)', leaks === 0, `命中 ${leaks}`);
 if (git(A, ['add', '-A']).status !== 0 || git(A, ['commit', '-q', '-m', 'assembled fixture']).status !== 0) throw new Error('D:临时仓首次装配基线保存失败');
 const beforeReplay = snapshot(A);
 const proposalsBefore = git(A, ['status', '--porcelain', '-uall']);
-const rerun = assembleTarget(A) + assembleRuntime(A);
+const rerun = assembleTarget(A) + assembleRuntime(A) + assembleVerify(A);
 check('D:同版本复跑零文件变更和零写入', rerun === 0 && snapshot(A) === beforeReplay, `写入文件=${rerun}`);
 const proposalsAfter = git(A, ['status', '--porcelain', '-uall']);
 check('D:同版本复跑零新提交建议', proposalsBefore.status === 0 && proposalsAfter.status === 0 && proposalsBefore.stdout.trim() === '' && proposalsAfter.stdout.trim() === '');

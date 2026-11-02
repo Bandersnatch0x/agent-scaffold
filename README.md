@@ -23,29 +23,32 @@ Run `/setup runtime` separately when the target project needs runtime helpers. R
 
 Run `/setup skill <name>` or `/setup plugin <name>` to assemble one skill or plugin skeleton.
 
+Run `/setup verify` to assemble the browser verification skill and CDP driver. It connects only to an existing browser and writes evidence under `.scratch/verify/`.
+
 | Command | Additional assets and activation boundary |
 | --- | --- |
 | `/setup validator` | Assemble the validator and checks selected for the target project. Keep it disabled until configuration is complete, then run its gate and self-tests. |
 | `/setup hooks` | Assemble project and host hook assets. Hooks are disabled by default. Existing configuration is merged, and `core.hooksPath` is not changed automatically. |
+| `/setup verify` | Assemble the browser verification skill and CDP driver. Evidence stays under `.scratch/verify/`. |
 
-These are agent-session commands, not standalone shell executables. See the [setup skill](skills/setup/SKILL.md) for all six subcommands and their write boundaries.
+These are agent-session commands, not standalone shell executables. See the [setup skill](skills/setup/SKILL.md) for all seven subcommands and their write boundaries.
 
 ### Native workflow pack
 
 The native pack is self-contained. It does not download or load an external workflow package.
 
-It contains 27 English skills for the following work:
+It contains 29 English skills for the following work:
 
 - Task routing, with requirement clarification delegated to the `drill` stage skill.
 - Repository walkthroughs, research, and design rationale.
 - Architecture, alternative designs, deep module design, and domain modeling.
 - Bug diagnosis, test-first fixes, refactoring, and performance measurement.
-- Code review, blast-radius analysis, and adversarial review.
+- Code review, pull request closeout, blast-radius analysis, and adversarial review.
 - Prototyping, large-task planning, parallel work, and decision trails.
-- Context recovery, reflection, recurring-error correction, and verification recipe maintenance.
+- Context recovery, reflection, retrospective closeout, recurring-error correction, and verification recipe maintenance.
 - Technical explanation, technical writing, and plain engineering prose.
 
-The [capability matrix](skills/workflow/CAPABILITIES.json) separates 27 native skills, seven project stage skills, and four `host-dependent` capabilities. A skill file does not prove that a remote event source, background wake-up, persistent orchestrator, or merge control plane is available. Some of these capabilities still need implementation as well as target-host acceptance.
+The [capability matrix](skills/workflow/CAPABILITIES.json) records 29 native skills, seven project stage skills, four `host-dependent` capabilities, and one partial browser verification driver. Each entry separates implementation ownership from discovery, dependency, runtime, and evidence states. An asset path or `discovery: verified` entry does not prove that a user-facing capability works. Only `runtime: passed` is a runtime success claim.
 
 ### Mechanical gates
 

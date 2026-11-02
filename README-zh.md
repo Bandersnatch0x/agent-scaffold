@@ -23,29 +23,32 @@
 
 运行 `/setup skill <name>` 或 `/setup plugin <name>` 可以装配一个 skill 或 plugin 骨架。
 
+运行 `/setup verify` 可以装配浏览器验证技能和 CDP 驱动。它只连接已有浏览器，证据写入 `.scratch/verify/`。
+
 | 命令 | 额外资产与启用边界 |
 | --- | --- |
 | `/setup validator` | 装配校验器和按目标项目选定的判定件。配置完成前保持关闭，完成后运行门禁与自测。 |
 | `/setup hooks` | 装配项目侧和宿主侧钩子。默认关闭，合并已有配置，不自动修改 `core.hooksPath`。 |
+| `/setup verify` | 装配浏览器验证技能和 CDP 驱动。证据只写入 `.scratch/verify/`。 |
 
-这些命令在代理会话中调用，不是独立的 shell 可执行程序。六个子命令及写入边界见 [setup 技能](skills/setup/SKILL.md)。
+这些命令在代理会话中调用，不是独立的 shell 可执行程序。七个子命令及写入边界见 [setup 技能](skills/setup/SKILL.md)。
 
 ### Native workflow pack
 
 native pack 自包含，不下载或加载外部工作流包。
 
-它包含 27 份英文技能，覆盖以下工作：
+它包含 29 份英文技能，覆盖以下工作：
 
 - 任务路由，需求澄清交给 `drill` 阶段技能。
 - 仓库走读、研究和设计动因调查。
 - 架构、候选设计、深模块设计和领域建模。
 - 缺陷诊断、测试优先修复、重构和性能量测。
-- 代码评审、影响面分析和对抗性评审。
+- 代码评审、PR 收口、影响面分析和对抗性评审。
 - 原型、复杂任务计划、并行工作和决策记录。
-- 上下文恢复、复盘、重复错误纠正和验收配方维护。
+- 上下文恢复、复盘、交付回顾、重复错误纠正和验收配方维护。
 - 技术解释、技术写作和清晰的工程表达。
 
-[能力矩阵](skills/workflow/CAPABILITIES.json) 区分 27 份 native skill、七份项目阶段技能和四项 `host-dependent` 能力。存在 skill 文件不代表远端事件源、后台唤醒、持久编排或合并控制面已经可用。其中部分能力仍需实现，并在目标宿主验收，并非只差配置。
+[能力矩阵](skills/workflow/CAPABILITIES.json) 记录 29 份 native skill、七份项目阶段技能、四项 `host-dependent` 能力和一项 partial 浏览器验证驱动。每条记录将实现归属与发现、依赖、运行时和证据状态分开。存在资产路径或 `discovery: verified` 不代表面向用户的能力已经工作，只有 `runtime: passed` 才是运行成功声明。
 
 ### 机械门禁
 

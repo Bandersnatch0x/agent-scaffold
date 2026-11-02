@@ -28,7 +28,7 @@ process.once('exit', () => {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECK_FLOOR } from '../validate.mjs';
+import { CHECK_FLOOR, NESTED_ENV } from '../validate.mjs';
 
 const CHECKS_DIR = dirname(fileURLToPath(import.meta.url));
 const GATE = join(CHECKS_DIR, '..', 'validate.mjs');
@@ -46,12 +46,15 @@ function face(overrides = {}, withTests = true) {
   return dir;
 }
 
-function gate(checksDir, root = undefined) {
-  const env = { ...process.env, VALIDATE_CHECKS_DIR: checksDir };
-  if (root) env.VALIDATE_ROOT = root;
+function gate(checksDir, root = undefined, extraEnv = {}) {
+  const env = { ...process.env };
   // 外层测试运行器留下的变量会让子进程退码失真,这里一并剔除
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_TEST_WORKER_ID;
+  // 嵌套标记同样要剔:本文件验的是「最外层那一次」的完整行为,带着它跑会静默跳过自测调度
+  delete env[NESTED_ENV];
+  Object.assign(env, { VALIDATE_CHECKS_DIR: checksDir }, extraEnv);
+  if (root) env.VALIDATE_ROOT = root;
   const r = spawnSync(process.execPath, [GATE], { encoding: 'utf8', env });
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
@@ -110,4 +113,12 @@ test('门禁端到端:判定件缺同形自测退 2', () => {
   const r = gate(face({}, false));
   assert.equal(r.status, 2, r.out);
   assert.match(r.out, /判定件缺同形自测/);
+});
+
+test('门禁端到端:嵌套调用不调度自测(子门禁只跑判定件)', () => {
+  // 同上一条同用的面(无同形自测):不带嵌套标记退 2,带上后退 0。
+  // 差别只可能来自「自测调度被跳过」——这正是深度封顶的契约。
+  const r = gate(face({}, false), undefined, { [NESTED_ENV]: '1' });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(summary(r.out), { checks: CHECK_FLOOR, failures: 0, faults: 0 });
 });

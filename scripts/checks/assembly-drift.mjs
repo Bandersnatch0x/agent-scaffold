@@ -1,15 +1,9 @@
 // 本仓自加(不在装配模板内):装配件与母版在印章提交下的章节差,纯函数,不做 I/O。
-const STAMP = /<!--\s*scaffold-stamp:\s*agent-scaffold\/(\S+?)@(\S+?)\s*-->/;
-
-// 可选段标记的语法只有这一处定义;内容级比对也从这里取,免得两份正则各改各的。
-export const OPTIONAL_MARKER = {
-  open: /^<!--\s*可选段:.+?开\s*-->$/,
-  close: /^<!--\s*可选段:.+?关闭\s*-->$/,
-};
+// 印章行、可选段标记、二级标题的语法住在 _support.mjs——三处曾各写一份,容差已经不同。
+import { HEADING, OPTIONAL_MARKER, STAMP_LINE } from './_support.mjs';
 
 const OPT_OPEN = OPTIONAL_MARKER.open;
 const OPT_CLOSE = OPTIONAL_MARKER.close;
-const HEADING = /^##\s+(.+?)\s*$/;
 
 // 只认二级标题。三级标题是节内小节,不构成装配件与母版的对齐单位。
 function titles(text) {
@@ -42,7 +36,7 @@ function partition(template) {
 }
 
 export function parseStamp(text) {
-  const hit = STAMP.exec(String(text ?? ''));
+  const hit = STAMP_LINE.exec(String(text ?? ''));
   // 未填的槽位是母版自身的形状,不是装配件的印章;用占位符当提交会让比对静默落空。
   if (!hit || hit[2].includes('{{')) return null;
   // +dirty 是来源标注的修饰,不属于提交名;带着它去取模板永远取不到,会变成假漂移。

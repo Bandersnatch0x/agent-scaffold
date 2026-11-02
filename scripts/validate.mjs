@@ -37,6 +37,9 @@ export const ROOT = process.env.VALIDATE_ROOT || join(dirname(fileURLToPath(impo
 export const CHECKS_DIR = process.env.VALIDATE_CHECKS_DIR || join(ROOT, 'scripts', 'checks');
 export const CHECK_FLOOR = 16; // 本仓判定件数(计数的是 checks[] 条目,不是文件数);只增不减
 export const SKIP_DIRS = new Set(['.git', '.scratch', '.agents', 'node_modules']);
+// 嵌套标记:自测里的子门禁见到它就跳过自测调度。深度因此封在调用点——
+// 只压并发数封的是宽度,树深无界时并发仍逐级相乘。
+export const NESTED_ENV = 'VALIDATE_NESTED';
 
 // 判定类目闭集五型。类目给逻辑形状,参数给仓情;扩类目须给理由(已有类目能表达的差异一律落参数)。
 export const KINDS = new Set(['structural', 'registry', 'lexical', 'budget', 'ownership']);
@@ -88,6 +91,8 @@ function selfTestEnv() {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_TEST_WORKER_ID;
+  // 子门禁带着这个标记跑:它只跑判定件,不再调度自测。自测调度只发生在最外层。
+  env[NESTED_ENV] = '1';
   return env;
 }
 
@@ -194,8 +199,8 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
   if (testFiles.length === 0) return { ran: 0, faults };
   // 并发上限:自测是嵌套的——gate、judgment-power 的自测会各自再拉起子门禁,子门禁又跑自己的
   // --test,并发数在每一级乘一遍。裸跑(默认并发=核数)时 20 核机上逐级扇出成上千 node 进程,
-  // 实测拖崩桌面(无界递归那条已另修,见上)。取 4:同层至多 4 支自测并跑,嵌套后峰值仍远低于核数;
-  // 调大前先想清楚它是乘上去的。
+  // 实测拖崩桌面(深度那条由 NESTED_ENV 封在调用点,见 main)。取 4:同层至多 4 支自测并跑,
+  // 嵌套后峰值仍远低于核数;调大前先想清楚它是乘上去的。
   const SELF_TEST_CONCURRENCY = 4;
   const r = spawnSync(
     process.execPath,
@@ -262,7 +267,9 @@ async function main() {
     res = { checks: 0, failures: [], faults: [`校验器自身故障:调度异常:${e?.message ?? e}`] };
   }
   const { checks, failures, faults } = res;
-  if (!quick) faults.push(...runSelfTests().faults);
+  // 嵌套调用只跑判定件:否则 gate、judgment-power 的自测会各自再拉起完整门禁,
+  // 深度无界、并发逐级相乘。自测纪律由最外层那一次负责,不需要每层重复。
+  if (!quick && !process.env[NESTED_ENV]) faults.push(...runSelfTests().faults);
   for (const f of failures) console.log(f);
   for (const f of faults) console.log(f);
   if (quick) console.log('快检模式:已跳过判定件自测调度(交付门禁默认模式才是穷尽面)');

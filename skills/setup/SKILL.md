@@ -14,6 +14,7 @@ Assemble agent assets from this repository into the current project. Each subcom
 | `/setup agents` | Root agent rules, thin `CLAUDE.md`, workflow and tracker documents, the native workflow pack, and seven stage skills. No external workflow package is required. |
 | `/setup runtime` | Read-only authorization and platform-observer assets by default. The remote-writing merge executor requires explicit opt-in. |
 | `/setup skill <name>` | One skill skeleton. |
+| `/setup verify` | Browser verification skill, case directory, and CDP driver. Evidence stays under `.scratch/verify/`. |
 | `/setup plugin <name>` | One plugin skeleton with manifests and a skill directory. |
 | `/setup validator` | The mechanical validator and its configured checks. |
 | `/setup hooks` | Project-side and host-side hook assets. |
@@ -76,6 +77,18 @@ Runtime assets are a separate family. They are not implicit in `/setup agents`.
 4. Choose the requested variant, or ask once and default to the automatic variant.
 5. Assemble the selected variant, remove assembly instructions, and apply the source stamp.
 6. Report the destination, variant, and stamp.
+
+## /setup verify
+
+This subcommand installs the browser verification asset family from `templates/skill/verify/` into `.agents/skills/verify/`.
+
+1. Require the base agent assets and a tracked, clean target repository before writing.
+2. Refuse an existing `.agents/skills/verify/` directory; do not merge or overwrite a user's verification recipe.
+3. Copy `SKILL.md`, `scripts/`, and `references/cases/`; do not copy `SLOTS.md`.
+4. Replace `{{template-commit}}` in stamped files with the source commit reported by Common Start.
+5. Require a CDP endpoint at run time. The installed driver may discover and inspect an existing browser page, but it never starts, stops, or closes the browser.
+6. Keep every generated report under `.scratch/verify/<run-id>/`. Reject evidence paths that leave that root.
+7. Run the installed driver's offline self-check if present. A missing browser is `blocked` or `unknown`, never `passed`.
 
 ## /setup plugin <name>
 
