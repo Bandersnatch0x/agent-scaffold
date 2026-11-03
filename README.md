@@ -2,9 +2,19 @@
 
 English | [中文](README-zh.md)
 
-`agent-scaffold` assembles agent assets into an existing project. It provides project rules, a seven-stage development workflow, stage skills, a native workflow pack, validators, hooks, and optional runtime helpers.
+`agent-scaffold` assembles a complete agent working environment into an existing repository: project rules, a seven-stage workflow, stage skills, a self-contained native workflow pack, mechanical gates, hooks, and optional read-only runtime helpers.
 
-The repository owns assembly. It does not provide language starter projects, application code templates, or a third-party workflow package.
+Assembly is conservative by default. Existing authored files are not overwritten, runtime helpers are read-only, and every report separates installed assets, host discovery, and real runtime evidence. The repository owns assembly; it does not provide language starters, application templates, or a third-party workflow package.
+
+## Contents
+
+- [What it provides](#what-it-provides)
+- [Workflow](#workflow)
+- [Quick start](#quick-start)
+- [Repository layout](#repository-layout)
+- [Language and ownership](#language-and-ownership)
+- [Development checks](#development-checks)
+- [Acknowledgements](#acknowledgements)
 
 ## What it provides
 
@@ -14,7 +24,7 @@ Run `/setup agents` in a target project to assemble:
 
 - `AGENTS.md` with the project rules.
 - A thin `CLAUDE.md` reference.
-- Workflow, ticket, domain, and execution documents.
+- Workflow, local-ticket, domain, and execution documents.
 - Seven stage skills for planning, implementation, acceptance, and delivery closeout.
 - The native workflow pack under `.agents/skills/agent-workflow/`.
 - A local ignore rule for process artifacts and assembled local-plane assets.
@@ -64,6 +74,13 @@ Assembly inspection compares sections by default. Add `--content` for a content-
 
 The gate checks template drift, file ownership, stamps, slot registries, forbidden names, text shape, skill shape, native workflow completeness, and checker health.
 
+### Design principles
+
+- Conservative assembly: report the source commit and dirty state first, and never silently overwrite authored files.
+- Local process, remote authority: development tickets live under `.agents/`; specifications and maps stay on the remote issue tracker.
+- Evidence over claims: `runtime: passed` is the only runtime success claim. Gates and dogfood are mechanical evidence, not session acceptance.
+- Built-ins only: repository checks require Node.js built-ins and no installed dependencies.
+
 ## Workflow
 
 The project workflow has seven stages. The stages control uncertainty and evidence. They do not grant merge, deployment, deletion, or external-message permission.
@@ -73,7 +90,7 @@ The project workflow has seven stages. The stages control uncertainty and eviden
 | Route | `agent-workflow` | Choose the smallest workflow branch. | The next stage and its inputs are stated. |
 | Map | `chart` | Split work that exceeds one session into a map, child tickets, and blocking edges. | Child tickets are resolved and decisions are recorded. |
 | Question | `drill` | Check the goal, constraints, authority, and unresolved hard stops. | No unresolved hard stops remain for this work. Decisions and terms are recorded. |
-| Spec | `charter` | Turn the settled decision into an authoritative specification. | The specification is published to the project's ticket backend. |
+| Spec | `charter` | Turn the settled decision into an authoritative specification. | The specification is published to the remote issue tracker. |
 | Tickets | `slice` | Cut the specification into independently verifiable vertical slices. | Tickets have acceptance behavior and blocking edges. |
 | Implement | `build` | Build one approved slice through a short verification loop. | The agreed gate passes and full logs are available. |
 | Accept | `gate` | Run the full suite, review standards and specification fit, and check the implementation against the specification. | Findings have dispositions, no specification conflicts remain unhandled, and the result is registered. |
@@ -121,9 +138,15 @@ The route is not rigid. A bug can enter implementation after diagnosis. A read-o
 
 ## Quick start
 
+### Requirements
+
+- Git and Node.js 24 for the repository's checks.
+- A host that discovers agent skills from `~/.agents/skills/` or `~/.claude/skills/`.
+- PowerShell only for the Windows junction examples; the repository itself does not require it.
+
 ### Mount the setup skill on Windows
 
-Keep the template source at `D:\code_space\agent-scaffold`, the path currently read by the setup skill. Use a clean working tree on `main`. Mount the setup skill with a junction only when the destination does not already exist.
+Keep the template source at a stable path and use a clean working tree on `main`. The examples use `D:\code_space\agent-scaffold`; replace it with your checkout path. Mount the setup skill with a junction only when the destination does not already exist.
 
 ```powershell
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\setup" -Target "D:\code_space\agent-scaffold\skills\setup"
