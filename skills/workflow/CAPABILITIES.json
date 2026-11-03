@@ -102,15 +102,6 @@
       "evidence": []
     },
     {
-      "id": "deep-module-design",
-      "asset": "skills/workflow/codebase-design/SKILL.md",
-      "implementation": "native",
-      "discovery": "verified",
-      "dependencies": "not-applicable",
-      "runtime": "not-run",
-      "evidence": []
-    },
-    {
       "id": "domain-modeling",
       "asset": "skills/workflow/domain-modeling/SKILL.md",
       "implementation": "native",

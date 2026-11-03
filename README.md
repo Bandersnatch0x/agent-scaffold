@@ -37,18 +37,18 @@ These are agent-session commands, not standalone shell executables. See the [set
 
 The native pack is self-contained. It does not download or load an external workflow package.
 
-It contains 28 English skills for the following work:
+It contains 27 English skills for the following work:
 
 - Task routing, with requirement clarification delegated to the `drill` stage skill.
 - Repository walkthroughs, research, and design rationale.
-- Architecture, alternative designs, deep module design, and domain modeling.
+- Architecture, alternative designs, and domain modeling.
 - Bug diagnosis, test-first fixes, refactoring, and performance measurement.
 - Code review, pull request closeout, blast-radius analysis, and adversarial review.
 - Prototyping, large-task planning, parallel work, and decision trails.
 - Context recovery, retrospective closeout, recurring-error correction, and verification recipe maintenance.
 - Technical explanation, technical writing, and plain engineering prose.
 
-The [capability matrix](skills/workflow/CAPABILITIES.json) records 28 native skills, seven project stage skills, four `host-dependent` capabilities, and one partial browser verification driver. Each entry separates implementation ownership from discovery, dependency, runtime, and evidence states. An asset path or `discovery: verified` entry does not prove that a user-facing capability works. Only `runtime: passed` is a runtime success claim.
+The [capability matrix](skills/workflow/CAPABILITIES.json) records 27 native skills, seven project stage skills, four `host-dependent` capabilities, and one partial browser verification driver. Each entry separates implementation ownership from discovery, dependency, runtime, and evidence states. An asset path or `discovery: verified` entry does not prove that a user-facing capability works. Only `runtime: passed` is a runtime success claim.
 
 ### Mechanical gates
 

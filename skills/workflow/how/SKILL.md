@@ -25,3 +25,4 @@ description: Explain how a subsystem works by tracing its real entry points, sta
 - Do not edit product code while producing a read-only walkthrough.
 - Do not infer motivation from control flow alone; use `why` for history and rationale.
 - Do not broaden a narrow question into a repository-wide survey without a concrete risk.
+- Use `teach` when the result must become a maintainer-facing mental model rather than an investigation answer.
