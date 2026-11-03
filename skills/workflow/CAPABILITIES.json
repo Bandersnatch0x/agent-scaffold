@@ -246,15 +246,6 @@
       "evidence": []
     },
     {
-      "id": "workflow-reflection",
-      "asset": "skills/workflow/reflect/SKILL.md",
-      "implementation": "native",
-      "discovery": "verified",
-      "dependencies": "not-applicable",
-      "runtime": "not-run",
-      "evidence": []
-    },
-    {
       "id": "recurring-error-correction",
       "asset": "skills/workflow/correct/SKILL.md",
       "implementation": "native",

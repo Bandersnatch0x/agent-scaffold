@@ -40,7 +40,7 @@ The capability inventory is in `CAPABILITIES.json`. It distinguishes implementat
 - Review goes to `code-review` and then the acceptance stage; contested or high-risk review requires `interrogate`.
 - Ordinary delivery closes as `build -> code-review -> pr -> retro -> gate -> ship`.
 - Parallel work goes to `swarm` and uses only verified host dispatch and disjoint write sets.
-- Repeated mistakes go to `correct`; completed sessions go to `reflect` when a rule or gate may need to change.
+- Repeated mistakes go to `correct`; completed sessions and delivery closeouts go to `retro` when a rule or gate may need to change.
 - Acceptance goes to `gate`. Delivery closeout goes to `ship`.
 
 ## Operating rules

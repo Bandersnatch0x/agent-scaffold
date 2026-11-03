@@ -20,7 +20,8 @@ const RUNTIME = new Set(['passed', 'failed', 'blocked', 'unknown', 'not-run']);
 
 export const config = {
   // 只防「悄悄收缩」,不列名字:名册改了不必动这里;真删掉一项时才动,并须在报告里给理由。
-  nativeFloor: 29,      // skills/workflow 下的 SKILL.md 数(含入口)
+  // 29 -> 28:#52 合并 reflect 与 retro,名册显式收窄一项。
+  nativeFloor: 28,      // skills/workflow 下的 SKILL.md 数(含入口)
   nonNativeFloor: 12,   // 矩阵里 implementation !== 'native' 的条目数
 };
 
