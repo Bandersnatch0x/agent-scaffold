@@ -26,6 +26,11 @@ export const config = {
   // 豁免面:词根表自身(自动)与词汇判定件本身——它整篇就是允许清单的字面量,不豁免即自曝
   // 豁免面还含:冻结票况快照——它的字段值是本仓历史议题题名,属数据不是产品措辞
   exempt: ['scripts/checks/lexical.mjs', 'incubator/workflow-view/census.json'],
+  // 按文件放行:双语 README 致谢节的署名性引用,按 AGENTS.md 外部名边界豁免
+  allowPatternsByFile: {
+    'README.md': ['cursor/plugins'],
+    'README-zh.md': ['cursor/plugins'],
+  },
   // 本仓规则在全仓生效:产品内容、代理指令、门禁脚本一视同仁
   scanPrefixes: [''],
 };

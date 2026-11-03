@@ -199,3 +199,12 @@ git diff --check
 这些 PowerShell 命令需要 Git 和 Node.js，CI 使用 Node.js 24。本仓检查不需要额外安装依赖。
 
 全量门禁和 dogfood 提供机械交付证据，不代替真实代理会话验收。除非真实运行过目标宿主和用户路径，否则不要把 `host-dependent` 能力报告为已验证。
+
+## 致谢
+
+本仓工作流设计受以下项目启发：
+
+- [mattpocock/skills](https://github.com/mattpocock/skills)（MIT）—— 技能组织与调用机制。
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack) —— 工作流路由与审查机制。
+
+本仓实现均按自身规模与措辞独立编写；外部产品名仅出现在本节，符合 `AGENTS.md` 的外部名边界。

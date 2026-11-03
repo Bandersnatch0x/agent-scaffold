@@ -199,3 +199,12 @@ git diff --check
 These PowerShell commands require Git and Node.js. CI uses Node.js 24. No dependency installation is needed for the repository's checks.
 
 The full gate and dogfood provide mechanical delivery evidence, not a real agent-session acceptance test. Do not report a host-dependent capability as verified unless the target host and the real user path were exercised.
+
+## Acknowledgements
+
+The workflow design in this repository was informed by ideas from:
+
+- [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) — skill organization and invocation mechanics.
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack) — workflow routing and review mechanisms.
+
+All implementations here are independently written in this repository's own wording and scale. External product names appear only in this section, as permitted by the external-name boundary in `AGENTS.md`.
