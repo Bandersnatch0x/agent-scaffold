@@ -51,11 +51,11 @@ Every subcommand follows this sequence.
 5. Present unresolved slots as one numbered batch with recommended values. The gate command is mandatory.
 6. Prepare collision drafts and dirty-stamp drafts. Do not write them until their file diffs are approved.
 7. Assemble each approved file, replace slots, process optional sections, remove assembly instructions, normalize to exactly one trailing newline, and preserve the stamp.
-8. Copy the seven stage skills into `.agents/skills/`. Treat them as local-plane assets and apply the same ignore rules.
-9. Copy the native workflow pack from `skills/workflow/` to `.agents/skills/agent-workflow/`, replace each native stamp placeholder with the source commit, and verify the complete file set and entry.
+8. Copy the seven stage skills into `.agents/skills/`. They are assembly output and ship with the repository: keep them version-controlled while the rest of the local plane stays ignored.
+9. Copy the native workflow pack from `skills/workflow/` to `.agents/skills/agent-workflow/`, replace each native stamp placeholder with the source commit, and verify the complete file set and entry. Keep the pack version-controlled.
 10. Run the confirmed gate command in the actual target repository. A non-zero result must be reported as dirty inventory, bad slots, or missing configuration, with the original violation lines. Never relabel red as green.
 
-The local process directory must be ignored together with one complete pass over process artifacts, build caches, and external install artifacts. Merge that change without reordering existing ignore rules.
+The local process directory's contents must be ignored together with one complete pass over process artifacts, build caches, and external install artifacts, except its `skills/` subtree (`<dir>/*` plus `!<dir>/skills/`): the stage skills and native pack are assembly output and ship with the repository. A colliding existing rule such as `build/` needs a trailing re-include at the end of the ignore file. Merge that change without reordering existing ignore rules.
 
 ## /setup runtime
 

@@ -33,7 +33,7 @@
 | Native workflow pack | 开 | 复制本仓 `skills/workflow/` 与项目入口,将 native stamp placeholder 替换为源 commit；不下载外部包,不启动服务 |
 | 多代理执行 | 自动判定 | 明确要求优先;否则同时具备宿主委派能力与任务授权才开。开 = 保留 dev-workflow.md 可选段与 issue-tracker.md 指针行;关 = 两处连同标记整段删除。不得为保留段落伪造宿主能力 |
 
-装配收尾另有一项**跨件动作**:确认 `{{local-process-dir}}` 已入目标仓忽略规则,且忽略规则**一次写全**——扫一遍仓里的大目录,把过程产物、构建缓存、外部安装物三类同段一次列全(`{{local-process-dir}}` 必在其列),每类附一句理由;合并式写入不覆写既有内容;三类都已覆盖则零动作。该改动计入逐文件 diff 批准,并在装配报告里单列。
+装配收尾另有一项**跨件动作**:确认 `{{local-process-dir}}` 已入目标仓忽略规则,且忽略规则**一次写全**——扫一遍仓里的大目录,把过程产物、构建缓存、外部安装物三类同段一次列全(`{{local-process-dir}}` 必在其列),每类附一句理由;合并式写入不覆写既有内容;三类都已覆盖则零动作。该目录按「忽略内容、放行 skills」阶梯书写(`<dir>/*` + `!<dir>/skills/`):阶段技能与 native pack 是装配产物,随仓分发;与既有构建缓存规则同名(如 `build/`)时须在文件末尾再次放行。该改动计入逐文件 diff 批准,并在装配报告里单列。
 
 ## 装配行为
 
@@ -57,7 +57,7 @@
 | research 落点值:`{{research-landing}}` | dev-workflow.md 通用纪律 | 问答 | `research/<主题>` 分支(不并入 main) | 非空 |
 | 装配文档落点:`{{agents-doc-dir}}` | AGENTS.md 开工前指针与验收段、本表文件清单 | 扫描既有布局(如已有约定的代理文档目录)+ 问答 | `docs/agents` | 目录存在或装配时创建 |
 | 产物目录名:`{{temp-dir}}`、`{{persist-dir}}` | AGENTS.md 工作规则、dev-workflow.md 全量测试纪律、execution.md 证据落点 | 反向提炼优先:扫描到既有产物目录约定则采既有;无则问答 | `.agent/tmp/`(入 .gitignore)、`.agent/keep/`(仅兜底无约定的新仓) | 两值不同;根级合计不超过既有杂项 + 1 |
-| 本地面落点:`{{local-process-dir}}` | AGENTS.md 产物两分第二条、issue-tracker.md「个人面与项目面」、execution.md 运行状态 | 反向提炼优先:扫描既有本地个人面约定(已忽略的个人目录)则采既有;无则问答 | `.agents/` | 非空;装配时同轮确保该目录已入忽略规则(按过程产物 / 构建缓存 / 外部安装物三类一次列全,合并式写入,逐文件批准) |
+| 本地面落点:`{{local-process-dir}}` | AGENTS.md 产物两分第二条、issue-tracker.md「个人面与项目面」、execution.md 运行状态 | 反向提炼优先:扫描既有本地个人面约定(已忽略的个人目录)则采既有;无则问答 | `.agents/` | 非空;装配时同轮确保该目录已入忽略规则(按过程产物 / 构建缓存 / 外部安装物三类一次列全,合并式写入,逐文件批准),且 `skills/` 子树放行、随仓分发 |
 | 命令绑定表:`{{cmd-routing}}` `{{cmd-wayfinding}}` `{{cmd-grilling}}` `{{cmd-spec}}` `{{cmd-tickets}}` `{{cmd-implement}}` `{{cmd-review}}` `{{cmd-nudge}}` `{{cmd-debate}}` | dev-workflow.md 依赖段 | 问答(列用户环境实际命令;六段阶段行默认取随装配落地的阶段技能名) | 阶段技能名(探路 → `chart`、拷问 → `drill`、成谱 → `charter`、成票 → `slice`、落码 → `build`、验收 → `gate`);路由与两机制为「手动」 | 命令在用户环境存在,或为随装配落地的阶段技能名,或值为「手动」 |
 | triage 标签映射列:`{{triage-label-pending}}` `{{triage-label-info}}` `{{triage-label-agent}}` `{{triage-label-human}}` `{{triage-label-skip}}` | issue-tracker.md 分诊表 | 扫描后端现有标签 + 问答 | 角色名直译为后端标签名 | 标签在后端存在或装配时创建 |
 | 本地票格式可选段开关 | issue-tracker.md 可选段(段内不留槽) | 由 tracker 路由推导:含本地票 → 装,否则整段删 | 装 | 与 tracker 路由一致 |

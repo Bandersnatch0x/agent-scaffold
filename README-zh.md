@@ -196,7 +196,7 @@ foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
 | `templates/runtime/` | 运行辅助资产模板及其测试。 |
 | `docs/agents/` | 本仓自己的工作流、票据、领域和执行文档。 |
 | `scripts/` | 门禁、判定件、dogfood、装配回检和运行辅助实现。 |
-| `.agents/` | 本地过程数据。该目录被忽略，不是项目权威。 |
+| `.agents/` | 本地过程数据；仅 `skills/` 子树（装配产物）随仓分发，其余被忽略，不是项目权威。 |
 
 `templates/` 是装配源，`docs/agents/` 是本仓自己的装配实例。门禁检查两者的声明关系。
 

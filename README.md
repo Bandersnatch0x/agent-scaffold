@@ -196,7 +196,7 @@ Run `/setup runtime` only after the base agent assets are ready. The default ins
 | `templates/runtime/` | Runtime helper templates and their checks. |
 | `docs/agents/` | The repository's own workflow, ticket, domain, and execution documents. |
 | `scripts/` | Validators, checks, dogfood, assembly inspection, and runtime implementations. |
-| `.agents/` | Local process data. It is ignored and is not a project source of truth. |
+| `.agents/` | Local process data. Only its `skills/` subtree (assembly output) ships with the repository; the rest is ignored and is not a project source of truth. |
 
 `templates/` is the assembly source. `docs/agents/` is this repository's own assembled instance. The gate checks their declared relationship.
 

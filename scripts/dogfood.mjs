@@ -158,7 +158,7 @@ function assembleTarget(root) {
   writes += writeChanged(root, `${HOST_DIR}/guard-command`, assemble(readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'guard-command'), 'utf8'), ASSEMBLY));
   const fragment = JSON.parse(readFileSync(join(TPL, 'hooks/host', HOST_DIR, 'hooks.fragment.json'), 'utf8'));
   writes += writeChanged(root, `${HOST_DIR}/settings.local.json`, JSON.stringify(fragment, null, 2) + '\n');
-  writes += writeChanged(root, '.gitignore', `.scratch/\n.agents/\n${HOST_DIR}/settings.local.json\n${HOST_DIR}/guard-command\n`);
+  writes += writeChanged(root, '.gitignore', `.scratch/\n.agents/*\n!.agents/skills/\n${HOST_DIR}/settings.local.json\n${HOST_DIR}/guard-command\n`);
   // 阶段技能:整目录复制进本地面技能目录;唯一装配动作是把 SKILL.md 印章行的槽位填成本次模板执行值
   for (const name of STAGE_SKILLS) {
     const text = assemble(readFileSync(join(TPL, 'stage-skills', name, 'SKILL.md'), 'utf8'), ASSEMBLY);
@@ -256,9 +256,11 @@ check('项目面件在提交建议里', status.includes('.githooks/pre-commit'))
 mkdirSync(join(A, '.agents'), { recursive: true });
 writeFileSync(join(A, '.agents/todo.md'), '# 个人待办\n- 只写本地\n');
 const status2 = git(A, ['status', '--porcelain', '-uall']).stdout;
-check('过程产物/个人待办被忽略(不入提交建议)', !status2.includes('.agents/'));
+check('过程产物/个人待办被忽略(不入提交建议)', !status2.includes('.agents/todo.md'));
 const ignored = git(A, ['check-ignore', '-q', '.agents/todo.md']).status === 0;
 check('忽略规则可核验(git check-ignore 命中)', ignored);
+const packIgnored = git(A, ['check-ignore', '-q', '.agents/skills/agent-workflow/SKILL.md']).status === 0;
+check('装配技能不被忽略(随仓分发)', !packIgnored);
 
 // 判据四/五:个人 vs 项目 tracker 边界
 const trackerDoc = readFileSync(join(docDir, 'issue-tracker.md'), 'utf8');
