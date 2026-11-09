@@ -181,6 +181,8 @@ In the target project, run `/setup agents`. The skill reads the target repositor
 
 Then run the target project's confirmed gate. The assembly report must distinguish installed files, host discovery, credentials, network access, and real runtime execution.
 
+See the [self-hosted assembly inspection case (Chinese)](docs/agents/assembly-case.md) for a real failure, its fix, and acceptance evidence with explicit coverage limits.
+
 ### Add runtime helpers
 
 Run `/setup runtime` only after the base agent assets are ready. The default installation is read-only. Enable the merge executor only when the target project has the required control-plane keys and explicit authorization.
@@ -194,11 +196,11 @@ Run `/setup runtime` only after the base agent assets are ready. The default ins
 | `skills/workflow/` | The native workflow router, English leaf skills, and capability matrix. |
 | `templates/stage-skills/` | The seven project stage skills copied by `/setup agents`. |
 | `templates/runtime/` | Runtime helper templates and their checks. |
-| `docs/agents/` | The repository's own workflow, ticket, domain, and execution documents. |
+| `docs/agents/` | The repository's own workflow, ticket, domain, and execution documents, plus usage cases. |
 | `scripts/` | Validators, checks, dogfood, assembly inspection, and runtime implementations. |
 | `.agents/` | Local process data. Only its `skills/` subtree (assembly output) ships with the repository; the rest is ignored and is not a project source of truth. |
 
-`templates/` is the assembly source. `docs/agents/` is this repository's own assembled instance. The gate checks their declared relationship.
+`templates/` is the assembly source. `docs/agents/` contains this repository's assembled documents and explanatory cases. The gate checks the declared relationship between templates and assembled documents.
 
 ## Language and ownership
 

@@ -181,6 +181,8 @@ foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
 
 然后运行目标项目已确认的门禁命令。装配报告必须分别说明文件是否已装配、宿主是否发现、凭据和网络是否就绪，以及真实运行是否完成。
 
+可阅读[本仓自举装配回检案例](docs/agents/assembly-case.md)，查看一次真实失败、修复过程，以及逐项验收证据和覆盖范围。
+
 ### 添加运行辅助资产
 
 基础 agent 资产就绪后再运行 `/setup runtime`。默认安装只读资产。只有在目标项目具备控制面密钥且得到明确授权后，才开启合并执行器。
@@ -194,11 +196,11 @@ foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
 | `skills/workflow/` | native workflow router、英文叶技能和能力矩阵。 |
 | `templates/stage-skills/` | `/setup agents` 复制的七份阶段技能。 |
 | `templates/runtime/` | 运行辅助资产模板及其测试。 |
-| `docs/agents/` | 本仓自己的工作流、票据、领域和执行文档。 |
+| `docs/agents/` | 本仓自己的工作流、票据、领域和执行文档，以及使用案例。 |
 | `scripts/` | 门禁、判定件、dogfood、装配回检和运行辅助实现。 |
 | `.agents/` | 本地过程数据；仅 `skills/` 子树（装配产物）随仓分发，其余被忽略，不是项目权威。 |
 
-`templates/` 是装配源，`docs/agents/` 是本仓自己的装配实例。门禁检查两者的声明关系。
+`templates/` 是装配源，`docs/agents/` 包含本仓自己的装配文档和解释性案例。门禁检查模板与装配文档的声明关系。
 
 ## 语言和归属
 
