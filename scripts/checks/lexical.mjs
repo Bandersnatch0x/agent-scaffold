@@ -16,7 +16,7 @@ export const config = {
     '\\.qoder-plugin',
     '\\.claude[\\\\/]skills',
     '\\.github[\\\\/]',
-    'github\.[a-z_]+',
+    'github\\.[a-z_]+',
     'GITHUB_[A-Z_]+',
     '\\.codex[\\\\/]skills',
     '\\.claude[\\\\/]',

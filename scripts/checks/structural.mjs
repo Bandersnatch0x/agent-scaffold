@@ -65,7 +65,7 @@ export const checks = [
     discover: (ctx) => ctx.files(/\.md$/),
     run(ctx, corpus) {
       const out = [];
-      const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g;
+      const linkRe = /\[[^\]]*\]\(([^)\s]+)(?:[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\)))?[ \t]*\)/g;
       for (const f of corpus) {
         let inFence = false;
         ctx.lines(f).forEach((line, i) => {

@@ -13,7 +13,7 @@ const text = (value) => typeof value === 'string' && value.length > 0 && value.l
 const strings = (value) => Array.isArray(value) && value.every(text) && new Set(value).size === value.length;
 const repo = (value) => typeof value === 'string' && value.length <= 256 && /^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(value);
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
-const date = (value) => {
+export const parseAuthorizationTime = (value) => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return null;
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value ? time : null;
@@ -78,7 +78,7 @@ export function assess(input, publicKey = process.env.AGENT_SCAFFOLD_AUTH_PUBLIC
   if (run.revoked || run.paused || run.budgetExceeded || run.stopReached || g.holds.includes(q.action) || g.holds.includes('*')) return result('blocked', 'run_stopped');
   if (typeof run.leaseCurrent !== 'boolean') return result('unknown', 'lease_unknown');
   if (!run.leaseCurrent) return result('blocked', 'lease_lost');
-  const expires = g.expiresAt === undefined ? null : date(g.expiresAt);
+  const expires = g.expiresAt === undefined ? null : parseAuthorizationTime(g.expiresAt);
   if (g.expiresAt !== undefined && expires === null) return result('invalid', 'grant_time_invalid');
   if (expires === null) return result('invalid', 'grant_unbounded');
   if (expires !== null && expires <= Date.now()) return result('blocked', 'grant_expired');
@@ -88,7 +88,7 @@ export function assess(input, publicKey = process.env.AGENT_SCAFFOLD_AUTH_PUBLIC
   if (p.state === 'CLOSED') return result('blocked', 'closed_without_merge');
   if (p.state !== 'OPEN') return result('unknown', 'platform_state_unknown');
   if (!sha(p.headSha) || !sha(p.baseSha) || !text(p.authorId)) return result('invalid', 'snapshot_shape');
-  const observed = date(p.checkedAt);
+  const observed = parseAuthorizationTime(p.checkedAt);
   const now = Date.now();
   if (observed === null || observed > now || now - observed > MAX_OBSERVATION_AGE_MS) return result('unknown', 'snapshot_stale');
   if (typeof p.isDraft !== 'boolean') return result('unknown', 'draft_state_unknown');
@@ -123,7 +123,7 @@ export function assess(input, publicKey = process.env.AGENT_SCAFFOLD_AUTH_PUBLIC
   if (!text(e.verifierId) || e.verifierId === p.authorId) return result('blocked', 'independent_verifier_required');
   if (e.verdict !== 'pass' || e.unresolved !== 0) return result('blocked', 'verification_not_passed');
   if (!strings(e.refs) || e.refs.length === 0) return result('blocked', 'evidence_missing');
-  const evidenceExpires = date(e.expiresAt);
+  const evidenceExpires = parseAuthorizationTime(e.expiresAt);
   if (evidenceExpires === null || evidenceExpires <= now) return result('blocked', 'evidence_expired');
   return result('eligible', 'preflight_passed', {
     pin: { repo: q.repo, pr: q.pr, headSha: p.headSha, baseSha: p.baseSha },

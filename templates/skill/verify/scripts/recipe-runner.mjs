@@ -4,7 +4,7 @@ const ACTIONS = new Set(['navigate', 'click', 'wait-for', 'assert-text', 'snapsh
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function assertCase(recipe) {
-  if (!recipe || recipe.schemaVersion !== 1 || typeof recipe.id !== 'string' || !Array.isArray(recipe.steps)) throw new Error('Invalid verification case');
+  if (!recipe || recipe.schemaVersion !== 1 || typeof recipe.id !== 'string' || !Array.isArray(recipe.steps) || recipe.steps.length === 0) throw new Error('Invalid verification case');
   if (!['none', 'recipe-owned'].includes(recipe.sideEffects ?? 'none')) throw new Error('Invalid sideEffects');
   for (const step of [...recipe.steps, ...(recipe.cleanup ?? [])]) {
     if (!step || !ACTIONS.has(step.type) || typeof step.id !== 'string') throw new Error('Unsupported verification step');

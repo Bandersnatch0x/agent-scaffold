@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { authorizationMac, verifyAuthorization } from './automation-policy.mjs';
+import { authorizationMac, parseAuthorizationTime, verifyAuthorization } from './automation-policy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OBSERVER = join(ROOT, 'scripts', 'platform-observer.mjs');
@@ -189,11 +189,12 @@ export function execute(input, options = {}) {
   if (authorizedRun.revoked || authorizedRun.paused || authorizedRun.budgetExceeded || authorizedRun.stopReached || authorizedRun.leaseCurrent !== true) {
     return result('refused', 'authorization_stopped');
   }
-  const expiry = [authorizedGrant.expiresAt, authorizedEvidence.expiresAt]
-    .filter((value) => typeof value === 'string')
-    .map((value) => Date.parse(value))
-    .find((value) => Number.isFinite(value));
-  if (expiry !== undefined && expiry <= Date.now()) return result('refused', 'authorization_expired');
+  const now = Date.now();
+  for (const value of [authorizedGrant.expiresAt, authorizedEvidence.expiresAt]) {
+    const expiry = parseAuthorizationTime(value);
+    if (expiry === null) return result('invalid', 'authorization_time_invalid');
+    if (expiry <= now) return result('refused', 'authorization_expired');
+  }
 
   const id = executionId(pin);
   const log = openLog(logDir, id, pin);

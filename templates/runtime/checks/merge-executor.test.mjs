@@ -114,6 +114,35 @@ test('执行器:控制面无法重新确认授权时不写入', () => {
   assert.equal(mergeCalls(w.argvFile).length, 0);
 });
 
+for (const field of ['grant', 'evidence']) {
+  for (const [name, value, state, reason] of [
+    ['过期', '2000-01-01T00:00:00.000Z', 'refused', 'authorization_expired'],
+    ['缺失', undefined, 'invalid', 'authorization_time_invalid'],
+    ['空值', null, 'invalid', 'authorization_time_invalid'],
+    ['数字', 4070908800000, 'invalid', 'authorization_time_invalid'],
+    ['非法文本', 'invalid-date', 'invalid', 'authorization_time_invalid'],
+    ['不存在的日历日期', '2099-02-30T00:00:00.000Z', 'invalid', 'authorization_time_invalid'],
+    ['缺少毫秒', '2099-01-01T00:00:00Z', 'invalid', 'authorization_time_invalid'],
+    ['非 UTC 格式', '2099-01-01T08:00:00.000+08:00', 'invalid', 'authorization_time_invalid'],
+  ]) {
+    test(`执行器:重验证后的 ${field} 到期时间${name}时不读平台也不写入`, () => {
+      const w = workspace();
+      const current = structuredClone(AUTH_INPUT);
+      if (value === undefined) delete current[field].expiresAt;
+      else current[field].expiresAt = value;
+      const authorization = createAuthorization(current, privateKey);
+      let platformReads = 0;
+      const output = execute(ELIGIBLE, opts(w, {
+        readAuthorization: () => authorization,
+        readPlatform: () => { platformReads += 1; return snap(); },
+      }));
+      assert.deepEqual(output, { state, reason, action: 'merge', performed: [] });
+      assert.equal(platformReads, 0);
+      assert.equal(mergeCalls(w.argvFile).length, 0);
+    });
+  }
+}
+
 test('执行器:pin 失配(head 或 base 变化)即拒绝,不发起写入', () => {
   const a = workspace();
   const r = execute(ELIGIBLE, opts(a, { readPlatform: reader(snap({ headSha: 'c'.repeat(40) })) }));

@@ -23,7 +23,7 @@ process.once('exit', () => {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createContext } from '../validate.mjs';
-import { checks as lexical } from './lexical.mjs';
+import { checks as lexical, config as installedConfig } from './lexical.mjs';
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), 'validator-lexical-'));
@@ -96,4 +96,16 @@ test('lexical:定向允许只作用于指定文件和指定行,不放宽其他�
 test('lexical:定向允许与原有全局允许区间合并', () => {
   const root = fixture({ [ROOTS]: 'banned\n', 'README.md': 'banned.md\nsource=banned\n' });
   assert.deepEqual(run(root, { ...base, scanPrefixes: [''], allowPatterns: ['banned\\.md'], allowPatternsByFile: { 'README.md': ['^source=banned$'] } }), []);
+});
+
+test('lexical:本仓环境字段豁免不接受点号以外的分隔符', () => {
+  const patterns = installedConfig.allowPatterns.filter((pattern) => pattern.endsWith('[a-z_]+'));
+  assert.equal(patterns.length, 1);
+  const word = patterns[0].match(/^[a-z]+/)[0];
+  const root = fixture({
+    [ROOTS]: `${word}\n`,
+    'templates/a.md': `${word}.event\n${word}-platform\n${word} platform\n${word}.event ${word}\n`,
+  });
+  const found = run(root, { ...base, allowPatterns: installedConfig.allowPatterns });
+  assert.deepEqual(found.map((item) => item.loc), [2, 3, 4]);
 });

@@ -49,15 +49,19 @@ export function connectCdp(webSocketDebuggerUrl, { WebSocketCtor = WebSocket, ti
     let nextId = 1;
     let closed = false;
     let settled = false;
+    const connectionTimer = setTimeout(() => fail(new Error('CDP connection timeout')), timeoutMs);
 
     const fail = (error) => {
-      for (const item of pending.values()) item.reject(error);
+      closed = true;
+      clearTimeout(connectionTimer);
+      for (const item of pending.values()) { clearTimeout(item.timer); item.reject(error); }
       pending.clear();
       for (const listeners of events.values()) {
         for (const item of listeners) { clearTimeout(item.timer); item.reject(error); }
       }
       events.clear();
       if (!settled) { settled = true; reject(error); }
+      if (socket.readyState === 1 || socket.readyState === 0) socket.close();
     };
     const onMessage = async (event) => {
       let message;
@@ -88,9 +92,10 @@ export function connectCdp(webSocketDebuggerUrl, { WebSocketCtor = WebSocket, ti
     };
     listen(socket, 'message', onMessage);
     listen(socket, 'error', () => fail(new Error('CDP WebSocket error')));
-    listen(socket, 'close', () => { closed = true; fail(new Error('CDP WebSocket closed')); });
+    listen(socket, 'close', () => fail(new Error('CDP WebSocket closed')));
     listen(socket, 'open', () => {
       if (closed || settled) return;
+      clearTimeout(connectionTimer);
       settled = true;
       resolve({
       call(method, params = {}) {
@@ -116,10 +121,7 @@ export function connectCdp(webSocketDebuggerUrl, { WebSocketCtor = WebSocket, ti
         });
       },
       close() {
-        closed = true;
-        pending.forEach((item) => { clearTimeout(item.timer); item.reject(new Error('CDP session closed')); });
-        pending.clear();
-        if (socket.readyState === 1 || socket.readyState === 0) socket.close();
+        fail(new Error('CDP session closed'));
       },
       });
     });

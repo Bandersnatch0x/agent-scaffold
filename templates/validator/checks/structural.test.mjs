@@ -88,3 +88,23 @@ test('dead-link:围栏代码块内的链接不判', () => {
   const root = fixture({ 'doc.md': '```\n[死](missing.md)\n```\n' });
   assert.deepEqual(run('dead-link', root), []);
 });
+
+test('dead-link:带标题的死链报出,活链与页外链不误报', () => {
+  const root = fixture({
+    'docs/doc.md': [
+      '[死](missing.md "说明")',
+      "[死](missing.md '说明')",
+      '[死](missing.md (说明))',
+      '[活](../here.md#part "说明")',
+      '[外](https://example.invalid "说明") [锚](#part "说明")',
+      '```',
+      '[示例](missing.md "说明")',
+      '```',
+      '',
+    ].join('\n'),
+    'here.md': '# here\n',
+  });
+  const found = run('dead-link', root);
+  assert.deepEqual(found.map((item) => item.loc), [1, 2, 3]);
+  assert.ok(found.every((item) => item.file === 'docs/doc.md' && item.msg.endsWith('missing.md')));
+});

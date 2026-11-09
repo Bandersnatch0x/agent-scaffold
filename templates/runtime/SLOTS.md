@@ -17,6 +17,7 @@
 - 观察器依赖目标宿主已有认证 CLI；安装不创建凭据、不启动后台、不配置常驻唤醒。
 - 执行器默认不装；即使装入，也只能消费受信控制面签发的授权回执，并在写入前重读平台、授权和 `STOP`。
 - 执行器写入前必须通过 `AGENT_SCAFFOLD_AUTH_REVALIDATOR` 重新向控制面确认当前授权；没有重验证器时保持未知并拒绝写入。`STOP` 是本地预检信号，不替代控制面撤销。
+- 重验证回执中的授权与验收证据都必须带合法、未过期的 `expiresAt`，格式为带三位毫秒的 UTC 时间。任一时间缺失或非法时返回 `invalid/authorization_time_invalid`，任一过期时返回 `refused/authorization_expired`，均不读平台、不执行写入。
 - 运行日志、记录签名和叫停文件落目标仓的本地面；记录密钥为 `AGENT_SCAFFOLD_RECORD_SECRET`，默认日志目录为 `.agents/merge-runs/`。
 - 目标仓离线门禁只调度已装资产的自测，不执行观察器或执行器本体。
 
