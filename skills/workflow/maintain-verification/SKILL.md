@@ -15,7 +15,7 @@ description: Keep a project-local verification skill aligned with the product by
 ## How to use
 
 1. Read `.agents/skills/verify-<app>/SKILL.md` and `features/README.md`, then enumerate every mapped feature. The feature map is the comparison baseline; do not substitute a fresh reading of the recipe.
-2. For each feature file, inspect the source that owns each claimed path: entry point, command, selector, route, and observable end state.
+2. Require five elements in every feature file: what the feature is, how a user reaches it, how to drive it, what observable end state proves it works, and known gotchas. Inspect the source that owns each claimed path: entry point, command, selector, route, and observable end state. A missing element is a map defect, not a documentation nicety.
 3. Drive each mapped feature through its real entry point when the environment allows, and capture evidence under the run directory named by the skill.
 4. Classify each mismatch into exactly one bucket and name the owning layer:
    - documentation drift: the map or recipe is stale and the product is correct;

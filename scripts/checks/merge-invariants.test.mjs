@@ -1,8 +1,9 @@
 // 本仓自加(不在装配模板内):合并执行器的有界不变量验证。
 //
 // 模型:状态 = 平台读数快照;事件 = 一次 execute 调用;界 = 同一 pin 至多两次调用。
-// 实现映射:execute 的生产判定逻辑原样运行,只注入平台读数(readPlatform)与宿主 CLI(cli 桩);
-// 不复制、不改写被验证的判定逻辑。读数集合覆盖 OPEN/异 head/异 base/MERGED/CLOSED/UNKNOWN/
+// 实现映射:execute 的生产判定逻辑原样运行,注入面为平台读数(readPlatform)、桩宿主 CLI、
+// 授权重验证(readAuthorization)、验签公钥、记录密钥与日志目录;不复制、不改写被验证的判定逻辑。
+// 读数集合覆盖 OPEN/异 head/异 base/MERGED/CLOSED/UNKNOWN/
 // 保护条件不可知/保护条件不满足/读数失败九类,两两组合穷举。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -114,7 +115,7 @@ test('不变量一:任意两次读数组合下,同一 pin 至多一次合并动�
   }
 });
 
-test('不变量二:已合并或已被他人合并后,重放不触平台也不产生动作', () => {
+test('不变量二:写入并确认合并后,重放不触平台也不产生动作', () => {
   const w = workspace();
   const eligible = eligibleFor(PIN);
   const first = execute(eligible, opts(w, eligible, reader(snap(), snap({ state: 'MERGED' }))));
@@ -122,6 +123,17 @@ test('不变量二:已合并或已被他人合并后,重放不触平台也不产
   const second = execute(eligible, opts(w, eligible, () => { throw new Error('终态重放不应再读平台'); }));
   assert.equal(second.replayed, true);
   assert.equal(mergeCalls(w.argvFile).length, 1);
+});
+
+test('不变量二之补充:写入前已合并 ⇒ merged_by_other,重放仍不产生合并动作', () => {
+  const w = workspace();
+  const eligible = eligibleFor(PIN);
+  const first = execute(eligible, opts(w, eligible, reader(snap({ state: 'MERGED' }))));
+  assert.equal(first.state, 'merged_by_other');
+  assert.equal(first.reason, 'already_merged_before_write');
+  const second = execute(eligible, opts(w, eligible, reader(snap({ state: 'MERGED' }))));
+  assert.equal(second.state, 'merged_by_other');
+  assert.equal(mergeCalls(w.argvFile).length, 0, '写入前的 merged_by_other 不产生动作');
 });
 
 test('不变量三:新 pin 不复用旧 pin 的终态记录', () => {

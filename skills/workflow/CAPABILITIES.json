@@ -273,7 +273,7 @@
       "evidence": []
     },
     {
-      "id": "verification-recipe",
+      "id": "verification-generation",
       "asset": "skills/workflow/create-verification/SKILL.md",
       "implementation": "native",
       "discovery": "verified",

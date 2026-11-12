@@ -40,6 +40,9 @@ The capability inventory is in `CAPABILITIES.json`. It distinguishes implementat
 - Review goes to `code-review` and then the acceptance stage; contested or high-risk review requires `interrogate`.
 - Ordinary delivery closes as `build -> code-review -> pr -> retro -> gate -> ship`.
 - Parallel work goes to `swarm` and uses only verified host dispatch and disjoint write sets.
+- Creating a verification recipe goes to `create-verification`; keeping it aligned after a product change goes to `maintain-verification`.
+- An invariant that ordinary example tests cannot reach goes to `invariant-verification`.
+- A delivery status check goes to `delivery-watch`; it reads once and never merges.
 - Repeated mistakes go to `correct`; completed sessions and delivery closeouts go to `retro` when a rule or gate may need to change.
 - Acceptance goes to `gate`. Delivery closeout goes to `ship`.
 
