@@ -80,9 +80,13 @@ test('secrets:本判定件自身与其自测不自曝', () => {
   // 与门禁同面:跳过 .git/.scratch/.agents/node_modules。空跳过集会扫 .git,
   // 既慢(实测 48s)又不属于交付语料。
   const ctx = createContext(repo, SKIP_DIRS, {});
-  const found = run(repo, SKIP_DIRS).filter((f) => f.file.startsWith('scripts/checks/secrets'));
+  const check = secrets.find((c) => c.id === 'secrets');
+  const discovered = check.discover(ctx);
+  // 正向对照:必须证明发现面真的含这两个文件;只查 ctx.all 会被收窄的 discover 空转通过。
+  assert.ok(discovered.includes('scripts/checks/secrets.mjs'), '发现面应含判定件自身');
+  assert.ok(discovered.includes('scripts/checks/secrets.test.mjs'), '发现面应含自测');
+  const found = check.run(ctx, discovered).filter((f) => f.file.startsWith('scripts/checks/secrets'));
   assert.deepEqual(found, []);
-  assert.ok(ctx.all.includes('scripts/checks/secrets.mjs'), '语料面里应含判定件自身');
 });
 
 test('secrets:html 文件里的真形态密钥必须报出', () => {

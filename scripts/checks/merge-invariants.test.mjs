@@ -100,10 +100,11 @@ const READINGS = [
 ];
 
 test('不变量一:任意两次读数组合下,同一 pin 至多一次合并动作', () => {
-  // 夹具只建一次:81 个组合共用桩 CLI,各自独立 logDir/argv 快照。
+  // 夹具只建一次:81 个组合共用桩 CLI 与 argv 记录文件(每组前清空),各自独立 logDir。
   // 逐组合重建桩会把文件操作放大 81 倍(实测 16s),不变量本身不需要。
   const base = workspace();
   let index = 0;
+  let wroteAtLeastOnce = false;
   for (const [nameA, a] of READINGS) {
     for (const [nameB, b] of READINGS) {
       const logDir = join(base.dir, 'runs', String(index++));
@@ -117,6 +118,7 @@ test('不变量一:任意两次读数组合下,同一 pin 至多一次合并动�
       // 正向对照:任一次读到 OPEN 匹配就必须恰好写一次;两次都不是则必须零次。
       // 只断言 <=1 会被「所有组合都不写」空转通过。
       const expected = nameA === 'OPEN 匹配' || nameB === 'OPEN 匹配' ? 1 : 0;
+      if (expected === 1) wroteAtLeastOnce = true;
       assert.equal(
         mergeCalls(w.argvFile).length,
         expected,
@@ -124,6 +126,7 @@ test('不变量一:任意两次读数组合下,同一 pin 至多一次合并动�
       );
     }
   }
+  assert.equal(wroteAtLeastOnce, true, '至少一个组合应产生写入,否则 81 组断言空转');
 });
 
 test('不变量二:写入并确认合并后,重放不触平台也不产生动作', () => {

@@ -27,7 +27,7 @@ description: Inspect one pull request's CI, review threads, conflicts, and merge
 ## Boundaries
 
 - Read-only: never merge, push, comment, approve, dismiss a review, or change pull request state.
-- `single-pass` is this skill's whole scope. The `drive` and background-watch modes belong to the PR watch contract in `docs/agents/execution.md` (P13) and the platform observer runtime; do not build a second reader or a polling loop here.
+- `single-pass` is this skill's whole scope. The project execution contract (`docs/agents/execution.md` by default) defines the `drive` and background-watch modes in P13; background watch also needs host wake-up capability, which is not installed by default, and the platform observer only provides a single read. Do not build a second reader or a polling loop here.
 - One pass only: no polling loop, no background process, no scheduled wake-up.
 - Do not treat an empty check list as passing when required checks are configured.
 - Do not act on a stale head; re-read after any fix.
