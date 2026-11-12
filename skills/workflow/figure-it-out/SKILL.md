@@ -19,6 +19,7 @@ description: Design and run an auditable playbook for a large, ambiguous, or mul
 3. Run the highest-risk experiment or slice first. Keep a decision trail and update it after each unit.
 4. Re-plan when evidence breaks an assumption. Do not preserve a plan that no longer fits the system.
 5. Close with the actual result, unverified areas, rollback path, and the next safe handoff.
+6. For long-running or cross-session work, handoff, pause, and cleanup follow the execution contract: P19 session pickup, P20 safe pause, and P22 worktree cleanup in `docs/agents/execution.md`, with `recall` for state recovery. Do not add a parallel long-task manager.
 
 ## Boundaries
 

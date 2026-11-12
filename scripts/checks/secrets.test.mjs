@@ -19,7 +19,7 @@ process.once('exit', () => {
 });
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createContext } from '../validate.mjs';
+import { createContext, SKIP_DIRS } from '../validate.mjs';
 import { checks as secrets } from './secrets.mjs';
 
 function fixture(files) {
@@ -31,10 +31,10 @@ function fixture(files) {
   return root;
 }
 
-function run(root) {
+function run(root, skipDirs = new Set()) {
   const check = secrets.find((c) => c.id === 'secrets');
   assert.ok(check, '判定件不存在:secrets');
-  const ctx = createContext(root, new Set(), {});
+  const ctx = createContext(root, skipDirs, {});
   return check.run(ctx, check.discover(ctx));
 }
 
@@ -77,8 +77,10 @@ test('secrets:短值与非密钥上下文不得报出', () => {
 test('secrets:本判定件自身与其自测不自曝', () => {
   // scripts/checks → 上两层即仓根(先前多算一层,扫到了仓的父目录,既慢又误判)
   const repo = dirname(dirname(import.meta.dirname));
-  const ctx = createContext(repo, new Set(), {});
-  const found = run(repo).filter((f) => f.file.startsWith('scripts/checks/secrets'));
+  // 与门禁同面:跳过 .git/.scratch/.agents/node_modules。空跳过集会扫 .git,
+  // 既慢(实测 48s)又不属于交付语料。
+  const ctx = createContext(repo, SKIP_DIRS, {});
+  const found = run(repo, SKIP_DIRS).filter((f) => f.file.startsWith('scripts/checks/secrets'));
   assert.deepEqual(found, []);
   assert.ok(ctx.all.includes('scripts/checks/secrets.mjs'), '语料面里应含判定件自身');
 });

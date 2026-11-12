@@ -61,7 +61,7 @@ function workspace() {
     `process.exit(0);`,
     '',
   ].join('\n'));
-  return { logDir, argvFile, stub };
+  return { dir, logDir, argvFile, stub };
 }
 
 const calls = (argvFile) => readFileSync(argvFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
@@ -100,9 +100,16 @@ const READINGS = [
 ];
 
 test('不变量一:任意两次读数组合下,同一 pin 至多一次合并动作', () => {
+  // 夹具只建一次:81 个组合共用桩 CLI,各自独立 logDir/argv 快照。
+  // 逐组合重建桩会把文件操作放大 81 倍(实测 16s),不变量本身不需要。
+  const base = workspace();
+  let index = 0;
   for (const [nameA, a] of READINGS) {
     for (const [nameB, b] of READINGS) {
-      const w = workspace();
+      const logDir = join(base.dir, 'runs', String(index++));
+      mkdirSync(logDir, { recursive: true });
+      writeFileSync(base.argvFile, '');
+      const w = { ...base, logDir };
       const eligible = eligibleFor(PIN);
       const o = opts(w, eligible, reader(a, b));
       execute(eligible, o);
