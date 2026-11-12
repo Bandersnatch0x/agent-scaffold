@@ -47,7 +47,7 @@
 
 native pack 自包含，不下载或加载外部工作流包。
 
-它包含 27 份英文技能，覆盖以下工作：
+它包含 29 份英文技能，覆盖以下工作：
 
 - 任务路由，需求澄清交给 `drill` 阶段技能。
 - 仓库走读、研究和设计动因调查。
@@ -58,7 +58,7 @@ native pack 自包含，不下载或加载外部工作流包。
 - 上下文恢复、交付回顾、重复错误纠正和验收配方维护。
 - 技术解释、技术写作和清晰的工程表达。
 
-[能力矩阵](skills/workflow/CAPABILITIES.json) 记录 27 份 native skill、七份项目阶段技能、四项 `host-dependent` 能力和一项 partial 浏览器验证驱动。每条记录将实现归属与发现、依赖、运行时和证据状态分开。存在资产路径或 `discovery: verified` 不代表面向用户的能力已经工作，只有 `runtime: passed` 才是运行成功声明。
+[能力矩阵](skills/workflow/CAPABILITIES.json) 记录 29 份 native skill、七份项目阶段技能、四项 `host-dependent` 能力和一项 partial 浏览器验证驱动。每条记录将实现归属与发现、依赖、运行时和证据状态分开。存在资产路径或 `discovery: verified` 不代表面向用户的能力已经工作，只有 `runtime: passed` 才是运行成功声明。
 
 ### 机械门禁
 
