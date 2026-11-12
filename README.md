@@ -55,7 +55,7 @@ It contains 29 English skills for the following work:
 - Bug diagnosis, test-first fixes, refactoring, and performance measurement.
 - Code review, pull request closeout, blast-radius analysis, and adversarial review.
 - Prototyping, large-task planning, parallel work, and decision trails.
-- Context recovery, retrospective closeout, recurring-error correction, and verification recipe maintenance.
+- Context recovery, retrospective closeout, recurring-error correction, and verification skill generation and maintenance.
 - Technical explanation, technical writing, and plain engineering prose.
 
 The [capability matrix](skills/workflow/CAPABILITIES.json) records 29 native skills, seven project stage skills, four `host-dependent` capabilities, and one partial browser verification driver. Each entry separates implementation ownership from discovery, dependency, runtime, and evidence states. An asset path or `discovery: verified` entry does not prove that a user-facing capability works. Only `runtime: passed` is a runtime success claim.
