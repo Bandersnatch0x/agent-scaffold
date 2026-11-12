@@ -255,6 +255,15 @@
       "evidence": []
     },
     {
+      "id": "delivery-watch",
+      "asset": "skills/workflow/delivery-watch/SKILL.md",
+      "implementation": "native",
+      "discovery": "verified",
+      "dependencies": "not-applicable",
+      "runtime": "not-run",
+      "evidence": []
+    },
+    {
       "id": "workflow-retrospective",
       "asset": "skills/workflow/retro/SKILL.md",
       "implementation": "native",
@@ -275,6 +284,15 @@
     {
       "id": "verification-maintenance",
       "asset": "skills/workflow/maintain-verification/SKILL.md",
+      "implementation": "native",
+      "discovery": "verified",
+      "dependencies": "not-applicable",
+      "runtime": "not-run",
+      "evidence": []
+    },
+    {
+      "id": "invariant-verification",
+      "asset": "skills/workflow/invariant-verification/SKILL.md",
       "implementation": "native",
       "discovery": "verified",
       "dependencies": "not-applicable",
