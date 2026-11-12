@@ -21,7 +21,7 @@ description: Inspect one pull request's CI, review threads, conflicts, and merge
    - `gh pr checks <n> --repo <owner/name>`
    - unresolved review threads through a read-only command or GraphQL query.
 4. Classify every blocker: failing or missing required checks, merge conflict, unresolved review threads or requested changes, stale head (the reviewed SHA is not the current head), draft state, or missing authorization.
-5. Report one overall state: `ready`, `blocked`, or `unknown`, with each blocker and its evidence. `unknown` means a required read failed; never turn it into `ready`.
+5. Report one overall state: `ready`, `blocked`, `unknown`, or `not-run`, with each blocker and its evidence. `unknown` means a required read failed; `not-run` means no open target existed to watch. Never turn either into `ready`.
 6. Hand fixes back to `build`, and merge to an authorized role. This skill performs no writes.
 
 ## Boundaries

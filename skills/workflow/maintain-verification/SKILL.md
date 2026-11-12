@@ -29,6 +29,7 @@ description: Keep a project-local verification skill aligned with the product by
 ## Boundaries
 
 - Do not create the verification skill. `create-verification` generates and proves it; this skill maintains it.
+- Use the same persistence policy as `create-verification`: the generated skill is a project asset. If it is kept local-only, say so and do not promise maintenance across sessions.
 - Do not generate a second driver where the fixed browser asset from `/setup verify` already owns the surface.
 - Do not edit the product to make a stale recipe pass.
 - Do not mark an unavailable environment as passed.

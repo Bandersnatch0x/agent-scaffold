@@ -21,7 +21,7 @@ const RUNTIME = new Set(['passed', 'failed', 'blocked', 'unknown', 'not-run']);
 export const config = {
   // 只防「悄悄收缩」,不列名字:名册改了不必动这里;真删掉一项时才动,并须在报告里给理由。
   // 29 -> 28:#52 合并 reflect 与 retro;28 -> 27:#53 合并 codebase-design 进 architect;
-  // 27 -> 29:本地票 03/04 新增 delivery-watch 与 invariant-verification。
+  // 27 -> 29:新增 delivery-watch 与 invariant-verification 两个 native 技能。
   nativeFloor: 29,      // skills/workflow 下的 SKILL.md 数(含入口)
   nonNativeFloor: 12,   // 矩阵里 implementation !== 'native' 的条目数
 };

@@ -7,7 +7,7 @@
 // 保护条件不可知/保护条件不满足/读数失败九类,两两组合穷举。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +18,7 @@ const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const AUTH_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
-const RECORD_SECRET = 'invariant-record-secret-01';
+const RECORD_SECRET = randomBytes(16).toString('hex'); // 测试夹具每轮生成,非生产凭据
 const PIN = { repo: 'example/repo', pr: 7, headSha: HEAD, baseSha: BASE };
 
 function authInput(pin) {
@@ -48,7 +48,7 @@ process.once('exit', () => {
 });
 
 /** 临时工作区:日志目录 + 桩宿主 CLI(把 argv 记到 JSONL,固定退出码)。 */
-function workspace({ exit = 0 } = {}) {
+function workspace() {
   const dir = mkdtempSync(join(tmpdir(), 'merge-invariants-'));
   const logDir = join(dir, 'runs');
   mkdirSync(logDir, { recursive: true });
@@ -58,10 +58,10 @@ function workspace({ exit = 0 } = {}) {
   writeFileSync(stub, [
     `import { appendFileSync } from 'node:fs';`,
     `appendFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)) + '\\n');`,
-    `process.exit(${exit});`,
+    `process.exit(0);`,
     '',
   ].join('\n'));
-  return { dir, logDir, argvFile, stub };
+  return { logDir, argvFile, stub };
 }
 
 const calls = (argvFile) => readFileSync(argvFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
@@ -107,9 +107,13 @@ test('不变量一:任意两次读数组合下,同一 pin 至多一次合并动�
       const o = opts(w, eligible, reader(a, b));
       execute(eligible, o);
       execute(eligible, o);
-      assert.ok(
-        mergeCalls(w.argvFile).length <= 1,
-        `读数序列「${nameA} -> ${nameB}」产生了 ${mergeCalls(w.argvFile).length} 次合并动作`,
+      // 正向对照:任一次读到 OPEN 匹配就必须恰好写一次;两次都不是则必须零次。
+      // 只断言 <=1 会被「所有组合都不写」空转通过。
+      const expected = nameA === 'OPEN 匹配' || nameB === 'OPEN 匹配' ? 1 : 0;
+      assert.equal(
+        mergeCalls(w.argvFile).length,
+        expected,
+        `读数序列「${nameA} -> ${nameB}」合并动作数`,
       );
     }
   }
