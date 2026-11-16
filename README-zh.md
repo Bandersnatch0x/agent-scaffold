@@ -1,216 +1,178 @@
-# agent-scaffold
+<p align="right"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-[English](README.md) | 中文
+<h1 align="center">
+  <img src="docs/agents/readme-banner.svg" alt="agent-scaffold" width="100%">
+</h1>
 
-`agent-scaffold` 将完整的代理工作环境装配进已有仓库：项目规则、七阶段工作流、阶段技能、自包含的原生工作流包、机械门禁、钩子，以及可选的只读运行辅助资产。
+<p align="center">
+  <strong>为已有仓库装配一套共同的代理工作方式。</strong><br>
+  从带版本的模板出发，装配项目规则、工作流技能和检查工具。
+</p>
 
-装配默认保守执行：不静默覆盖已有自著文件，运行辅助资产默认只读，装配报告分别说明已装配资产、宿主发现与真实运行证据。本仓负责装配，不提供语言 starter、业务模板或第三方工作流包。
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#按需选择资产">资产指南</a> ·
+  <a href="#证据与边界">证据与边界</a> ·
+  <a href="#工作流程">工作流程</a> ·
+  <a href="README.md">English</a>
+</p>
 
-## 目录
+---
 
-- [功能介绍](#功能介绍)
-- [流程](#流程)
-- [快速开始](#快速开始)
-- [仓库结构](#仓库结构)
-- [语言和归属](#语言和归属)
-- [开发检查](#开发检查)
-- [致谢](#致谢)
+`agent-scaffold` 为你已有的仓库添加代理资产，提供模板以及供兼容宿主执行的装配指令。应用代码和语言栈由目标项目决定。
 
-## 功能介绍
+| 项目上下文 | 任务工作流 | 验证工具 |
+| --- | --- | --- |
+| 项目规则、领域术语与票据惯例。 | 29 份原生技能与阶段技能。 | 机械门禁、装配回检与可选的浏览器验证。 |
+| [代理模板](templates/agents/SLOTS.md) | [能力矩阵](skills/workflow/CAPABILITIES.json) | [真实装配案例](docs/agents/assembly-case.md) |
 
-### 项目装配
-
-在目标项目的代理会话中运行 `/setup agents`，会装配以下内容：
-
-- 带项目规则的 `AGENTS.md`。
-- 薄引用形式的 `CLAUDE.md`。
-- 工作流、本地票据、领域和执行文档。
-- 覆盖规划、落码、验收和交付收尾的七份阶段技能。
-- 位于 `.agents/skills/agent-workflow/` 的 native workflow pack。
-- 用于忽略过程产物和本地面资产的忽略规则。
-
-目标项目需要运行辅助资产时，再单独运行 `/setup runtime`。默认装配只读授权评估和平台观察能力。远端写入执行器需要显式开启，并且必须提供所需凭据。
-
-运行 `/setup skill <name>` 或 `/setup plugin <name>` 可以装配一个 skill 或 plugin 骨架。
-
-运行 `/setup verify` 可以装配浏览器验证技能和 CDP 驱动。它只连接已有浏览器，证据写入 `.scratch/verify/`。
-
-| 命令 | 额外资产与启用边界 |
-| --- | --- |
-| `/setup validator` | 装配校验器和按目标项目选定的判定件。配置完成前保持关闭，完成后运行门禁与自测。 |
-| `/setup hooks` | 装配项目侧和宿主侧钩子。默认关闭，合并已有配置，不自动修改 `core.hooksPath`。 |
-| `/setup verify` | 装配浏览器验证技能和 CDP 驱动。证据只写入 `.scratch/verify/`。 |
-
-这些命令在代理会话中调用，不是独立的 shell 可执行程序。七个子命令及写入边界见 [setup 技能](skills/setup/SKILL.md)。
-
-### Native workflow pack
-
-native pack 自包含，不下载或加载外部工作流包。
-
-它包含 29 份英文技能，覆盖以下工作：
-
-- 任务路由，需求澄清交给 `drill` 阶段技能。
-- 仓库走读、研究和设计动因调查。
-- 架构、候选设计与领域建模。
-- 缺陷诊断、测试优先修复、重构和性能量测。
-- 代码评审、PR 收口、影响面分析和对抗性评审。
-- 原型、复杂任务计划、并行工作和决策记录。
-- 上下文恢复、交付回顾、重复错误纠正和验证技能生成与维护。
-- 技术解释、技术写作和清晰的工程表达。
-
-[能力矩阵](skills/workflow/CAPABILITIES.json) 记录 29 份 native skill、七份项目阶段技能、四项 `host-dependent` 能力和一项 partial 浏览器验证驱动。每条记录将实现归属与发现、依赖、运行时和证据状态分开。存在资产路径或 `discovery: verified` 不代表面向用户的能力已经工作，只有 `runtime: passed` 才是运行成功声明。
-
-### 机械门禁
-
-本仓只校验自己负责的资产。
-
-- `node scripts/validate.mjs` 运行交付门禁。
-- `node scripts/validate.mjs --quick` 运行不含判定件自测的快速门禁。
-- `node scripts/validate.mjs --list` 列出每条判定的类目、语料下限和源文件。
-- `node scripts/dogfood.mjs $(git rev-parse --short HEAD)` 装配临时目标仓并验证装配链。
-- `node scripts/check-assembly.mjs <target-project>` 只读检查已装配项目，不修改目标项目。
-
-装配回检默认比较章节，加 `--content` 进行内容级比较。回检不会自动升级目标项目。
-
-门禁检查模板漂移、文件归属、印章、槽位登记、外部名称、文本形态、skill 形态、native workflow 完整性和校验器自身健康度。
-
-### 设计原则
-
-- 保守装配：先报告源提交与工作区状态，不静默覆盖已有自著文件。
-- 过程本地、权威远端：开发票据落 `.agents/`；规格与设计地图留在远端议题。
-- 证据优先：`runtime: passed` 是唯一的运行成功声明；门禁与 dogfood 是机械证据，不代替会话验收。
-- 只用内建能力：本仓检查只依赖 Node.js 内建模块，不安装依赖。
-
-## 流程
-
-项目工作流有七个阶段。阶段管理不确定性和证据，但不授予合并、部署、删除或发送外部消息的权限。
-
-| 阶段 | 技能 | 作用 | 出口证据 |
-| --- | --- | --- | --- |
-| 路由 | `agent-workflow` | 选择与任务匹配的最小流程。 | 已说明下一阶段及其输入。 |
-| 探路 | `chart` | 将超出单会话体量的工作拆成地图、子票和阻塞边。 | 子票已解决，决策已记录。 |
-| 拷问 | `drill` | 核对目标、约束、授权和未决硬门。 | 本项工作没有未决硬门，决策与术语已记录。 |
-| 成谱 | `charter` | 将已确定的决策写成权威规格。 | 规格已发布到远端议题。 |
-| 成票 | `slice` | 将规格切成可独立验证的垂直切片。 | 任务票包含验收行为和阻塞边。 |
-| 落码 | `build` | 通过短反馈回路实现一个已批准切片。 | 约定门禁通过，完整日志可追溯。 |
-| 验收 | `gate` | 跑全量套件，分别评审标准符合度和规格符合度，并核查实现。 | 发现全部裁决，无未处理的规格相悖项，结论已登记。 |
-
-验收之后由 `ship` 完成交付收尾，记录发布顺序、回滚、交接和经验回流。它不是第八个工作流阶段。
-
-阶段出口见 [开发工作流](docs/agents/dev-workflow.md)，任务专项步骤和运行契约见 [执行配方](docs/agents/execution.md)。
-
-### 装配流程
-
-```text
-模板源
-  -> 检查源分支和工作区状态
-  -> 扫描目标仓并提出槽位值
-  -> 审查碰撞和脏印章
-  -> 装配已批准文件
-  -> 写入印章、native pack 和阶段技能
-  -> 运行目标仓门禁
-  -> 输出装配报告和剩余风险
-```
-
-装配默认保守执行。
-
-1. 先报告模板源路径、分支、提交和 dirty 状态。
-2. 写入前要求目标项目已跟踪文件处于 clean 状态。
-3. 不静默覆盖已有自著文件。
-4. 文件碰撞必须生成包含吸收项和未吸收项的草案。
-5. 带印章的资产保留来源提交。不支持注释的 plugin JSON 清单由同包 skill 承载印章。
-6. 写入后运行目标门禁。门禁失败必须按失败报告。
-
-### 任务流程
-
-```text
-问题
-  -> 路由
-  -> 任务过大时探路
-  -> 拷问或成谱
-  -> 成票
-  -> 落码
-  -> 验收
-  -> ship 收尾
-```
-
-流程允许按任务类型进入不同位置。缺陷可以在诊断后进入落码。只读问题可以在研究完成后结束。实现中发现架构不成立时，应回到架构设计，而不是继续叠加补丁。
+已有自著文件不会被静默覆盖。可选钩子和校验器默认关闭。运行辅助资产默认只读；合并执行器需要单独开启，并提供控制面凭据。
 
 ## 快速开始
 
-### 前置条件
+### 1. 让宿主发现 setup 技能
 
-- 仓库检查需要 Git 与 Node.js 24。
-- 宿主能从 `~/.agents/skills/` 或 `~/.claude/skills/` 发现技能。
-- PowerShell 仅用于 Windows junction 示例；本仓本身不依赖 PowerShell。
+需要 Git、Node.js 24，以及能发现本地技能的代理宿主。安装器与仓库检查使用内建模块，无需安装第三方依赖。
 
-### 在 Windows 上挂载 setup skill
+从本仓库根目录运行：
 
-将模板源放在稳定路径，并使用干净的 `main` 检出。示例使用 `D:\code_space\agent-scaffold`，请替换为你的检出路径。只有目标路径不存在时，才创建 junction 挂载 setup skill。
-
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\setup" -Target "D:\code_space\agent-scaffold\skills\setup"
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Target "$env:USERPROFILE\.agents\skills\setup"
+```sh
+node scripts/install-skills.mjs
 ```
 
-只有需要第三个宿主时才额外挂载。
+[安装器](scripts/install-skills.mjs) 将 `setup` 复制到用户级 `.agents/skills/` 目录，从脚本自身位置识别模板仓，并把实际来源写入安装副本。无需手工改路径或创建 junction。若宿主只从其他目录发现技能，见下方 `--target` 说明。
 
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.codex\skills\setup" -Target "$env:USERPROFILE\.agents\skills\setup"
+在**新会话**中检查技能是否被发现。安装输出会列出真实源目录与目标目录；文件安装成功不等于宿主已经发现。
+
+### 2. 在目标仓库发起装配
+
+打开目标项目中的代理会话，调用：
+
+```text
+/setup agents
 ```
 
-在新会话中检查发现结果。如果宿主不能读取 junction，只移除已确认的链接本身，不删除目标目录，再从同一来源复制实体目录。源更新会直接反映到 junction，实体副本需要显式刷新。两种方式都不会自动升级已经装配进项目的资产。
+这是**代理会话命令**，不是 shell 可执行程序。技能会扫描目标仓、提出项目取值、展示文件碰撞，再写入已批准的变更。
 
-### 在 Windows 上挂载阶段技能
+装配内容包括根规则、薄引用 `CLAUDE.md`、工作流与领域文档、原生工作流包和阶段技能。装配后的 `.agents/skills/` 随目标仓库分发，其余本地过程数据保持忽略。
 
-七份阶段技能位于 `templates/stage-skills/`。本机会话需要全局阶段命令时，可以将它们挂载到宿主技能目录。
+### 3. 核对装配结果
 
-```powershell
-foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
-  $t = "D:\code_space\agent-scaffold\templates\stage-skills\$n"
-  New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\$n" -Target $t
-  New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\$n" -Target "$env:USERPROFILE\.agents\skills\$n"
-}
+运行目标项目已确认的门禁，再检查宿主能否发现资产。装配报告分别记录文件写入、宿主发现、依赖就绪与真实运行结果。
+
+> 文件已落盘，不代表宿主已经可用；机械门禁通过，也不代替真实代理会话验收。
+
+<details>
+<summary><strong>预览、其他技能目录与可选阶段技能</strong></summary>
+
+先预览计划，不创建文件：
+
+```sh
+node scripts/install-skills.mjs --dry-run
 ```
 
-`/setup agents` 会把同样的七份技能复制到目标项目的 `.agents/skills/`，所以目标项目不需要手工做这个全局挂载。
+宿主若只从其他目录发现技能，把该目录作为绝对路径传入；`~` 会展开，占位符不会：
 
-### 装配目标项目
+```sh
+node scripts/install-skills.mjs --target "$HOME/.claude/skills"
+```
 
-在目标项目中运行 `/setup agents`。该技能会读取目标仓、提出槽位建议、展示碰撞，并且只写入已批准的变更。
+`.agents/skills/` 是本脚手架的规范个人根目录。只扫描 `~/.claude/skills/` 的宿主必须用 `--target` 装到那里（或保留链接），否则技能不会被发现。
 
-然后运行目标项目已确认的门禁命令。装配报告必须分别说明文件是否已装配、宿主是否发现、凭据和网络是否就绪，以及真实运行是否完成。
+`/setup agents` 已经把阶段技能复制到目标项目。若还需要全局阶段命令：
 
-可阅读[本仓自举装配回检案例](docs/agents/assembly-case.md)，查看一次真实失败、修复过程，以及逐项验收证据和覆盖范围。
+```sh
+node scripts/install-skills.mjs --stages
+```
 
-### 添加运行辅助资产
+安装器先检查整批目标再写入。内容相同则跳过；文件不同、多出文件或已有技能链接时，报告冲突并停止，没有强制覆盖选项。
 
-基础 agent 资产就绪后再运行 `/setup runtime`。默认安装只读资产。只有在目标项目具备控制面密钥且得到明确授权后，才开启合并执行器。
+安装的是副本，不是实时链接。请保留模板源目录；源更新后重新预览并处理差异。安装器不会升级已装配进项目的资产，也不替代需要项目判断的装配过程。
 
-## 仓库结构
+若你用过旧的 junction 安装方式，重装前只移除已确认的 junction 本身。不要移除它指向的目标，那可能是模板源或原技能目录。Windows 上对链接用不带 `-Recurse` 的 `Remove-Item <junction>`。如果旧的 `.claude/skills/` junction 指向 `.agents/skills/<name>/`，在该处重装真实副本后链接路径仍可用。
 
-| 路径 | 作用 |
+</details>
+
+## 按需选择资产
+
+从 `/setup agents` 开始，其他资产按目标项目需要添加。各阶段命令的完整约定见 [setup 技能](skills/setup/SKILL.md)。
+
+| 命令 | 装配内容 | 启用边界 |
+| --- | --- | --- |
+| `/setup agents` | 项目规则、文档、原生工作流包和阶段技能。 | 写入前提出取值并审查碰撞。 |
+| `/setup validator` | 机械校验器与选定的判定件。 | 默认关闭；配置后运行门禁和自测。 |
+| `/setup hooks` | 项目侧与宿主侧钩子。 | 默认关闭；合并配置，不自动设置 `core.hooksPath`。 |
+| `/setup verify` | 浏览器验证技能、用例与 CDP 驱动。 | 连接已有浏览器；证据写入 `.scratch/verify/`。 |
+| `/setup runtime` | 授权评估器与平台观察器。 | 默认只读；合并执行器需要显式开启、密钥和授权重验证。 |
+| `/setup skill <name>` | 一份技能骨架。 | 创建选定的技能资产。 |
+| `/setup plugin <name>` | 插件清单与技能目录。 | 创建选定的插件骨架。 |
+
+原生工作流包覆盖路由、研究、架构、诊断、实现辅助、评审、写作与上下文恢复，自包含且不下载外部工作流包。原生技能使用英文；目标项目的治理文档可以采用项目选定的语言。
+
+## 证据与边界
+
+[能力矩阵](skills/workflow/CAPABILITIES.json) 分别记录**实现归属、发现、依赖、运行时和证据**。数量表示资产或能力记录，不表示成功部署次数。
+
+| 仓库已有内容 | 运行时边界 |
 | --- | --- |
-| `templates/` | 根规则、阶段技能、校验器、钩子和运行辅助资产的装配模板。 |
-| `skills/setup/` | `/setup` 装配技能。 |
-| `skills/workflow/` | native workflow router、英文叶技能和能力矩阵。 |
-| `templates/stage-skills/` | `/setup agents` 复制的七份阶段技能。 |
-| `templates/runtime/` | 运行辅助资产模板及其测试。 |
-| `docs/agents/` | 本仓自己的工作流、票据、领域和执行文档，以及使用案例。 |
-| `scripts/` | 门禁、判定件、dogfood、装配回检和运行辅助实现。 |
-| `.agents/` | 本地过程数据；仅 `skills/` 子树（装配产物）随仓分发，其余被忽略，不是项目权威。 |
+| 29 份原生工作流技能 | 已记录资产发现结果；运行时为 `not-run`。 |
+| 阶段技能 | 已有装配源；矩阵中的发现与运行时均为 `not-run`。 |
+| 一项 partial 浏览器验证驱动 | 提供 CDP 连接与用例运行器；运行时为 `not-run`。 |
+| 四项依赖宿主的能力 | 远端事件接入、后台唤醒、远端合并与持续编排需要宿主支持；运行时为 `not-run`。 |
 
-`templates/` 是装配源，`docs/agents/` 包含本仓自己的装配文档和解释性案例。门禁检查模板与装配文档的声明关系。
+**矩阵当前没有任何一项声明 `runtime: passed`。** 资产路径存在、已发现或门禁通过，都不能替代这项运行成功声明。
 
-## 语言和归属
+### 一次可以追溯的真实失败
 
-Native `SKILL.md` 和 skill 模板使用英文，便于路由和执行。项目治理文档可以使用目标项目选择的语言。机器字段、frontmatter、路径和标识符保持英文。
+[本仓自举装配案例](docs/agents/assembly-case.md) 通过历史提交与可复跑检查，记录了一次来源印章问题：
 
-本仓负责装配行为和第一方工作流资产。成熟 skill 归单独的成品 skill 仓管理。本仓不复制或依赖外部工作流包。
+```text
+旧版解析器          修复解析器          修正来源印章
+报出 4 件漂移   →  剩余 1 件来源故障 → 5 件章节检查通过
+```
+
+同一历史快照的内容检查仍有三件差异。案例保留了这个结果，并将新会话行为明确标为未验证。
+
+## 工作流程
+
+装配先检查源版本、扫描目标仓、提出取值并审查碰撞，再写入带来源印章的已批准资产，最后运行目标门禁。发生碰撞时生成吸收项与未吸收项草案；门禁失败如实报告。
+
+```text
+模板源 → 目标仓盘点 → 已批准资产装配 → 目标门禁 → 证据报告
+```
+
+任务工作流有七个阶段，验收后由 `ship` 完成交付收尾：
+
+```text
+路由 → 按需探路 → 拷问 → 成谱 → 成票 → 落码 → 验收
+                                              ↓
+                                          ship 收尾
+```
+
+入口随任务调整。只读问题可以在研究后结束，已诊断的缺陷可以进入落码。工作流阶段本身不授予合并、部署、删除或发送外部消息的权限。
+
+<details>
+<summary><strong>七个阶段及其出口证据</strong></summary>
+
+| 阶段 | 技能 | 出口证据 |
+| --- | --- | --- |
+| 路由 | `agent-workflow` | 已说明下一阶段及其输入。 |
+| 探路 | [chart](templates/stage-skills/chart/SKILL.md) | 子票已解决，决策已记录。 |
+| 拷问 | [drill](templates/stage-skills/drill/SKILL.md) | 本项工作没有未决硬门，决策与术语已记录。 |
+| 成谱 | [charter](templates/stage-skills/charter/SKILL.md) | 权威规格已发布到远端议题。 |
+| 成票 | [slice](templates/stage-skills/slice/SKILL.md) | 可独立验证的任务票包含验收行为与阻塞边。 |
+| 落码 | [build](templates/stage-skills/build/SKILL.md) | 约定门禁通过，完整日志可追溯。 |
+| 验收 | [gate](templates/stage-skills/gate/SKILL.md) | 发现已裁决，规格冲突已处理，结论已登记。 |
+
+[ship](templates/stage-skills/ship/SKILL.md) 记录发布顺序、回滚、交接与经验回流，不是第八个阶段。
+
+阶段出口见 [开发工作流](docs/agents/dev-workflow.md)，运行契约见 [执行配方](docs/agents/execution.md)。在本仓中，开发票据落 `.agents/`，规格与设计地图保留在远端议题。
+
+</details>
 
 ## 开发检查
 
-先跑窄检查，再跑全量门禁和装配链。
+仓库检查使用内建模块，CI 选用 Node.js 24。先跑窄检查，再跑全量门禁和装配链：
 
 ```powershell
 node scripts/validate.mjs --quick
@@ -221,15 +183,32 @@ node scripts/dogfood.mjs $(git rev-parse --short HEAD)
 git diff --check
 ```
 
-这些 PowerShell 命令需要 Git 和 Node.js，CI 使用 Node.js 24。本仓检查不需要额外安装依赖。
+| 工具 | 结果能够证明什么 |
+| --- | --- |
+| `validate.mjs` | 模板一致性、归属、印章、槽位、文本与技能形态、判定件健康度。默认包含判定件自测。 |
+| `validate.mjs --list` | 实际判定清单、类目、语料下限与源文件。 |
+| `dogfood.mjs` | 临时目标仓中的机械装配行为。 |
+| `check-assembly.mjs <target-project>` | 只读比较带印章资产的章节；`--content` 增加内容比较，不升级目标项目。 |
 
-全量门禁和 dogfood 提供机械交付证据，不代替真实代理会话验收。除非真实运行过目标宿主和用户路径，否则不要把 `host-dependent` 能力报告为已验证。
+这些工具不证明真实宿主发现、外部认证或端到端代理行为已经可用。
+
+## 仓库导航
+
+| 路径 | 职责 |
+| --- | --- |
+| [templates/](templates/) | 规则、技能、校验器、钩子和运行辅助资产的装配源。 |
+| [skills/setup/](skills/setup/) | 装配入口。 |
+| [scripts/install-skills.mjs](scripts/install-skills.mjs) | 安装本地 setup 与可选全局阶段技能。 |
+| [skills/workflow/](skills/workflow/) | 原生工作流路由、叶技能与能力矩阵。 |
+| [templates/stage-skills/](templates/stage-skills/) | 项目阶段技能。 |
+| [docs/agents/](docs/agents/) | 本仓装配文档、使用案例与 README 插图。 |
+| [scripts/](scripts/) | 门禁、装配回检和运行辅助实现。 |
+| `.agents/` | 完全属于本地面，本仓整体忽略；被装配的目标仓中，`.agents/skills/` 子树是装配产物并随目标仓分发。 |
+
+模板是装配源；本仓装配实例按声明的来源关系接受检查。应用 starter 与语言专属项目模板不在本仓范围内。
 
 ## 致谢
 
-本仓工作流设计受以下项目启发：
+工作流思路参考了 [mattpocock/skills](https://github.com/mattpocock/skills) 与 [pstack](https://github.com/cursor/plugins/tree/main/pstack)。README 的导航和信息层次参考了 [Best-README-Template](https://github.com/othneildrew/Best-README-Template) 与 [awesome-readme](https://github.com/matiassingers/awesome-readme)。
 
-- [mattpocock/skills](https://github.com/mattpocock/skills)（MIT）—— 技能组织与调用机制。
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack) —— 工作流路由与审查机制。
-
-本仓实现均按自身规模与措辞独立编写；外部产品名仅出现在本节，符合 `AGENTS.md` 的外部名边界。
+实现、文案与横幅均为本仓编写。引用用于说明思路来源，不表示安装依赖。

@@ -25,7 +25,7 @@ Unknown or missing subcommands fail with the usage table. Missing skill or plugi
 
 Every subcommand follows this sequence.
 
-1. Read the template source at `D:\code_space\agent-scaffold`. If it is missing, stop and tell the user to clone it. Do not fetch it for the user.
+1. Read the template source at `{{template-source}}`. If it is missing, stop and tell the user to clone it. Do not fetch it for the user.
 2. Read the source branch, short commit, and porcelain status.
 3. Report the source as `template source <path> @ <branch>/<short-sha>`. Append `+dirty` when the source is dirty.
 4. Stop for confirmation when the source branch is not `main` or the source is dirty.

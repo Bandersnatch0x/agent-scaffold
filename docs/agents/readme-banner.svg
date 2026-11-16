@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="320" viewBox="0 0 1120 320" role="img" aria-labelledby="title description">
+  <title id="title">agent-scaffold</title>
+  <desc id="description">Project rules, skills, and checks. Templates are assembled into project assets, then checked with evidence.</desc>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#26374b" stroke-width="0.6"/>
+    </pattern>
+  </defs>
+  <rect width="1120" height="320" rx="16" fill="#111e2e"/>
+  <rect width="1120" height="320" rx="16" fill="url(#grid)"/>
+  <path d="M48 64V40h24M48 256v24h24M1048 40h24v24M1072 256v24h-24" fill="none" stroke="#b4df82" stroke-width="2"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="82" y="82" fill="#b4df82" font-size="14" font-weight="600" letter-spacing="3">REPOSITORY TOOLKIT</text>
+    <text x="78" y="156" fill="#f3f5f8" font-size="61" font-weight="700" letter-spacing="-2">agent-scaffold</text>
+    <text x="82" y="201" fill="#bac8d8" font-size="24">Project rules. Skills. Checks.</text>
+    <path d="M82 231h42" stroke="#e7a66c" stroke-width="3"/>
+    <text x="138" y="237" fill="#8fa4bb" font-size="13" letter-spacing="1.4">EXPLICIT ASSEMBLY · TRACEABLE SOURCES</text>
+  </g>
+  <g fill="#142438" stroke="#405570" stroke-width="1">
+    <rect x="716" y="43" width="310" height="64" rx="9"/>
+    <rect x="716" y="128" width="310" height="64" rx="9" stroke="#b4df82"/>
+    <rect x="716" y="213" width="310" height="64" rx="9"/>
+  </g>
+  <g fill="none" stroke="#8fa4bb" stroke-width="1.5">
+    <path d="M872 108v19m-4-5 4 5 4-5M872 193v19m-4-5 4 5 4-5"/>
+  </g>
+  <g font-family="Consolas, Menlo, monospace">
+    <text x="738" y="69" fill="#8fa4bb" font-size="12" letter-spacing="1.5">01 / SOURCE</text>
+    <text x="738" y="91" fill="#e2eaf3" font-size="19">templates/</text>
+    <text x="738" y="154" fill="#b4df82" font-size="12" letter-spacing="1.5">02 / ASSEMBLE</text>
+    <text x="738" y="176" fill="#f3f5f8" font-size="19">/setup agents</text>
+    <text x="738" y="239" fill="#e7a66c" font-size="12" letter-spacing="1.5">03 / CHECK</text>
+    <text x="738" y="261" fill="#e2eaf3" font-size="19">gates + evidence</text>
+  </g>
+</svg>

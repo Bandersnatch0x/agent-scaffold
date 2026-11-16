@@ -1,216 +1,178 @@
-# agent-scaffold
+<p align="right"><strong>English</strong> · <a href="README-zh.md">简体中文</a></p>
 
-English | [中文](README-zh.md)
+<h1 align="center">
+  <img src="docs/agents/readme-banner.svg" alt="agent-scaffold" width="100%">
+</h1>
 
-`agent-scaffold` assembles a complete agent working environment into an existing repository: project rules, a seven-stage workflow, stage skills, a self-contained native workflow pack, mechanical gates, hooks, and optional read-only runtime helpers.
+<p align="center">
+  <strong>Give an existing repository a shared way to work with agents.</strong><br>
+  Assemble project rules, workflow skills, and checks from versioned templates.
+</p>
 
-Assembly is conservative by default. Existing authored files are not overwritten, runtime helpers are read-only, and every report separates installed assets, host discovery, and real runtime evidence. The repository owns assembly; it does not provide language starters, application templates, or a third-party workflow package.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#choose-your-assets">Asset guide</a> ·
+  <a href="#evidence-and-limits">Evidence &amp; limits</a> ·
+  <a href="#workflow">Workflow</a> ·
+  <a href="README-zh.md">中文</a>
+</p>
 
-## Contents
+---
 
-- [What it provides](#what-it-provides)
-- [Workflow](#workflow)
-- [Quick start](#quick-start)
-- [Repository layout](#repository-layout)
-- [Language and ownership](#language-and-ownership)
-- [Development checks](#development-checks)
-- [Acknowledgements](#acknowledgements)
+`agent-scaffold` adds agent assets to the repository you already have. It supplies templates and assembly instructions for a compatible agent host. Your application code and language stack remain project choices.
 
-## What it provides
+| Project context | Task workflow | Verification |
+| --- | --- | --- |
+| Rules, domain terms, and ticket conventions. | 29 native skills and stage skills. | Mechanical gates, assembly inspection, and optional browser verification. |
+| [Agent templates](templates/agents/SLOTS.md) | [Capability matrix](skills/workflow/CAPABILITIES.json) | [A real assembly case](docs/agents/assembly-case.md) |
 
-### Project assembly
-
-Run `/setup agents` in a target project to assemble:
-
-- `AGENTS.md` with the project rules.
-- A thin `CLAUDE.md` reference.
-- Workflow, local-ticket, domain, and execution documents.
-- Seven stage skills for planning, implementation, acceptance, and delivery closeout.
-- The native workflow pack under `.agents/skills/agent-workflow/`.
-- A local ignore rule for process artifacts and assembled local-plane assets.
-
-Run `/setup runtime` separately when the target project needs runtime helpers. Read-only authorization evaluation and platform observation are installed by default. The remote-writing merge executor requires explicit opt-in and its required credentials.
-
-Run `/setup skill <name>` or `/setup plugin <name>` to assemble one skill or plugin skeleton.
-
-Run `/setup verify` to assemble the browser verification skill and CDP driver. It connects only to an existing browser and writes evidence under `.scratch/verify/`.
-
-| Command | Additional assets and activation boundary |
-| --- | --- |
-| `/setup validator` | Assemble the validator and checks selected for the target project. Keep it disabled until configuration is complete, then run its gate and self-tests. |
-| `/setup hooks` | Assemble project and host hook assets. Hooks are disabled by default. Existing configuration is merged, and `core.hooksPath` is not changed automatically. |
-| `/setup verify` | Assemble the browser verification skill and CDP driver. Evidence stays under `.scratch/verify/`. |
-
-These are agent-session commands, not standalone shell executables. See the [setup skill](skills/setup/SKILL.md) for all seven subcommands and their write boundaries.
-
-### Native workflow pack
-
-The native pack is self-contained. It does not download or load an external workflow package.
-
-It contains 29 English skills for the following work:
-
-- Task routing, with requirement clarification delegated to the `drill` stage skill.
-- Repository walkthroughs, research, and design rationale.
-- Architecture, alternative designs, and domain modeling.
-- Bug diagnosis, test-first fixes, refactoring, and performance measurement.
-- Code review, pull request closeout, blast-radius analysis, and adversarial review.
-- Prototyping, large-task planning, parallel work, and decision trails.
-- Context recovery, retrospective closeout, recurring-error correction, and verification skill generation and maintenance.
-- Technical explanation, technical writing, and plain engineering prose.
-
-The [capability matrix](skills/workflow/CAPABILITIES.json) records 29 native skills, seven project stage skills, four `host-dependent` capabilities, and one partial browser verification driver. Each entry separates implementation ownership from discovery, dependency, runtime, and evidence states. An asset path or `discovery: verified` entry does not prove that a user-facing capability works. Only `runtime: passed` is a runtime success claim.
-
-### Mechanical gates
-
-The repository checks the assets that it owns.
-
-- `node scripts/validate.mjs` runs the delivery gate.
-- `node scripts/validate.mjs --quick` runs the gate without nested checker self-tests.
-- `node scripts/validate.mjs --list` lists each check's category, corpus floor, and source file.
-- `node scripts/dogfood.mjs $(git rev-parse --short HEAD)` assembles a temporary target and exercises the assembly path.
-- `node scripts/check-assembly.mjs <target-project>` checks an assembled project without modifying it.
-
-Assembly inspection compares sections by default. Add `--content` for a content-level comparison. Inspection does not upgrade the target project.
-
-The gate checks template drift, file ownership, stamps, slot registries, forbidden names, text shape, skill shape, native workflow completeness, and checker health.
-
-### Design principles
-
-- Conservative assembly: report the source commit and dirty state first, and never silently overwrite authored files.
-- Local process, remote authority: development tickets live under `.agents/`; specifications and maps stay on the remote issue tracker.
-- Evidence over claims: `runtime: passed` is the only runtime success claim. Gates and dogfood are mechanical evidence, not session acceptance.
-- Built-ins only: repository checks require Node.js built-ins and no installed dependencies.
-
-## Workflow
-
-The project workflow has seven stages. The stages control uncertainty and evidence. They do not grant merge, deployment, deletion, or external-message permission.
-
-| Stage | Skill | Purpose | Exit evidence |
-| --- | --- | --- | --- |
-| Route | `agent-workflow` | Choose the smallest workflow branch. | The next stage and its inputs are stated. |
-| Map | `chart` | Split work that exceeds one session into a map, child tickets, and blocking edges. | Child tickets are resolved and decisions are recorded. |
-| Question | `drill` | Check the goal, constraints, authority, and unresolved hard stops. | No unresolved hard stops remain for this work. Decisions and terms are recorded. |
-| Spec | `charter` | Turn the settled decision into an authoritative specification. | The specification is published to the remote issue tracker. |
-| Tickets | `slice` | Cut the specification into independently verifiable vertical slices. | Tickets have acceptance behavior and blocking edges. |
-| Implement | `build` | Build one approved slice through a short verification loop. | The agreed gate passes and full logs are available. |
-| Accept | `gate` | Run the full suite, review standards and specification fit, and check the implementation against the specification. | Findings have dispositions, no specification conflicts remain unhandled, and the result is registered. |
-
-`ship` is the post-acceptance closeout skill. It records release order, rollback, handoff, and lessons without adding an eighth workflow stage.
-
-The [development workflow](docs/agents/dev-workflow.md) defines stage exits. The [execution recipes](docs/agents/execution.md) define task-specific procedures and runtime contracts.
-
-### Assembly flow
-
-```text
-template source
-    -> source branch and clean-state check
-    -> target inventory and slot proposals
-    -> collision and dirty-stamp review
-    -> approved file assembly
-    -> stamps, native pack, and stage skills
-    -> target project gate
-    -> assembly report and residual risks
-```
-
-Assembly is conservative by design.
-
-1. The source branch, commit, and dirty state are reported first.
-2. Existing tracked files must be clean before an assembly write.
-3. Existing authored files are not silently overwritten.
-4. Collisions produce a draft with absorbed and unabsorbed items.
-5. Stamped assets retain their source commit. Comment-free plugin JSON manifests use the bundled skill's stamp.
-6. The target gate runs after the write. A red result stays red in the report.
-
-### Task flow
-
-```text
-question
-  -> route
-  -> map when the work is too large for one session
-  -> question or spec
-  -> tickets
-  -> implement
-  -> accept
-  -> ship closeout
-```
-
-The route is not rigid. A bug can enter implementation after diagnosis. A read-only question can stop after research. A design that fails during implementation returns to architecture instead of gaining another patch layer.
+Existing authored files are not silently overwritten. Optional hooks and the validator start disabled. Runtime helpers default to read-only assets; the merge executor requires separate opt-in and control-plane credentials.
 
 ## Quick start
 
-### Requirements
+### 1. Make the setup skill available
 
-- Git and Node.js 24 for the repository's checks.
-- A host that discovers agent skills from `~/.agents/skills/` or `~/.claude/skills/`.
-- PowerShell only for the Windows junction examples; the repository itself does not require it.
+You need Git, Node.js 24, and an agent host that can discover local skills. The installer and repository checks use built-in modules; no dependency installation is needed.
 
-### Mount the setup skill on Windows
+From this repository's root, run:
 
-Keep the template source at a stable path and use a clean working tree on `main`. The examples use `D:\code_space\agent-scaffold`; replace it with your checkout path. Mount the setup skill with a junction only when the destination does not already exist.
-
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\setup" -Target "D:\code_space\agent-scaffold\skills\setup"
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\setup" -Target "$env:USERPROFILE\.agents\skills\setup"
+```sh
+node scripts/install-skills.mjs
 ```
 
-Add a third host only when it is needed.
+The [installer](scripts/install-skills.mjs) copies `setup` into your user-level `.agents/skills/` directory. It derives the template source from its own location and binds the installed copy to that source. You do not need to edit paths or create junctions. If your host discovers skills only from another directory, see the `--target` note below.
 
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.codex\skills\setup" -Target "$env:USERPROFILE\.agents\skills\setup"
+Check skill discovery in a **new session**. The installation output lists the actual source and destination; file installation alone does not prove host discovery.
+
+### 2. Assemble the target repository
+
+Open an agent session in your target project and invoke:
+
+```text
+/setup agents
 ```
 
-Check discovery in a new session. If the host cannot follow a junction, remove only the verified junction, not its target, and use a regular directory copy from the same source. Source updates reach junctions directly; copies need an explicit refresh. Neither method automatically upgrades assets already assembled into a project.
+This is an **agent-session command**, not a shell executable. The skill inventories the target, proposes project values, shows file collisions, and writes approved changes.
 
-### Mount the stage skills on Windows
+The assembly includes root rules, a thin `CLAUDE.md` reference, workflow and domain documents, the native workflow pack, and the stage skills. Assembled `.agents/skills/` assets ship with the target repository; other local process data remains ignored.
 
-The seven stage skills live under `templates/stage-skills/`. Mount them when a local session needs the global stage commands.
+### 3. Check the result
 
-```powershell
-foreach ($n in 'chart','drill','charter','slice','build','gate','ship') {
-  $t = "D:\code_space\agent-scaffold\templates\stage-skills\$n"
-  New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\$n" -Target $t
-  New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\$n" -Target "$env:USERPROFILE\.agents\skills\$n"
-}
+Run the target project's confirmed gate, then check asset discovery in its host. The assembly report separates files written, host discovery, dependency readiness, and real runtime execution.
+
+> A file on disk is not proof that the host can use it. A green mechanical gate is not a real agent-session acceptance test.
+
+<details>
+<summary><strong>Preview, other skill directories, and optional stage skills</strong></summary>
+
+Preview the plan without creating files:
+
+```sh
+node scripts/install-skills.mjs --dry-run
 ```
 
-`/setup agents` copies the same seven skills into the target project's `.agents/skills/` directory, so target projects do not need this global mount.
+For a host that discovers skills only from a different directory, pass that directory as an absolute path; `~` is expanded, but placeholders are not:
 
-### Assemble a target project
+```sh
+node scripts/install-skills.mjs --target "$HOME/.claude/skills"
+```
 
-In the target project, run `/setup agents`. The skill reads the target repository, proposes slot values, shows collisions, and writes only approved changes.
+`.agents/skills/` is this scaffold's canonical personal root. Hosts that scan only `~/.claude/skills/` must install there with `--target` (or keep a link) or the skill will not be discovered.
 
-Then run the target project's confirmed gate. The assembly report must distinguish installed files, host discovery, credentials, network access, and real runtime execution.
+`/setup agents` already copies the stage skills into the target project. To make those commands available globally as well:
 
-See the [self-hosted assembly inspection case (Chinese)](docs/agents/assembly-case.md) for a real failure, its fix, and acceptance evidence with explicit coverage limits.
+```sh
+node scripts/install-skills.mjs --stages
+```
 
-### Add runtime helpers
+The installer checks the whole batch before writing. Identical contents are skipped; differing files, extra files, or existing skill links stop installation with a conflict. There is no force-overwrite option.
 
-Run `/setup runtime` only after the base agent assets are ready. The default installation is read-only. Enable the merge executor only when the target project has the required control-plane keys and explicit authorization.
+These are copies, not live links. Keep the template source in place. After source updates, rerun the preview and review any conflicts. The installer does not upgrade assets already assembled into a project or perform the project-specific assembly itself.
 
-## Repository layout
+If you installed with an older junction-based setup, remove only the verified junction itself before reinstalling. Never remove its target, which may be the template source or an original skill directory. On Windows, prefer `Remove-Item <junction>` without `-Recurse` for a link. If the old `.claude/skills/` junction pointed at `.agents/skills/<name>/`, reinstalling the real copy there keeps the link path usable.
 
-| Path | Role |
+</details>
+
+## Choose your assets
+
+Start with `/setup agents`. Add the other families when the target project needs them. The [setup skill](skills/setup/SKILL.md) defines every stage command.
+
+| Command | What it assembles | Activation boundary |
+| --- | --- | --- |
+| `/setup agents` | Project rules, documents, native workflow pack, and stage skills. | Proposes values and reviews collisions before writing. |
+| `/setup validator` | A mechanical validator and selected checks. | Disabled by default; configure, then run the gate and self-tests. |
+| `/setup hooks` | Project and host hook assets. | Disabled by default; merges configuration without setting `core.hooksPath` automatically. |
+| `/setup verify` | Browser verification skill, cases, and CDP driver. | Connects to an existing browser; evidence stays under `.scratch/verify/`. |
+| `/setup runtime` | Authorization evaluator and platform observer. | Read-only by default; the merge executor needs explicit opt-in, keys, and revalidation. |
+| `/setup skill <name>` | One skill skeleton. | Creates the selected skill asset. |
+| `/setup plugin <name>` | Plugin manifests and a skill directory. | Creates the selected plugin skeleton. |
+
+The native pack covers routing, research, architecture, diagnosis, implementation support, review, writing, and context recovery. It is self-contained and does not download an external workflow package. Native skill files use English; target governance documents can use the project's chosen language.
+
+## Evidence and limits
+
+The [capability matrix](skills/workflow/CAPABILITIES.json) separates **implementation**, **discovery**, **dependencies**, **runtime**, and **evidence**. Counts describe assets and capability records, not successful deployments.
+
+| Available in this repository | Runtime boundary |
 | --- | --- |
-| `templates/` | Assembly templates for rules, stage skills, validators, hooks, and runtime helpers. |
-| `skills/setup/` | The `/setup` assembly skill. |
-| `skills/workflow/` | The native workflow router, English leaf skills, and capability matrix. |
-| `templates/stage-skills/` | The seven project stage skills copied by `/setup agents`. |
-| `templates/runtime/` | Runtime helper templates and their checks. |
-| `docs/agents/` | The repository's own workflow, ticket, domain, and execution documents, plus usage cases. |
-| `scripts/` | Validators, checks, dogfood, assembly inspection, and runtime implementations. |
-| `.agents/` | Local process data. Only its `skills/` subtree (assembly output) ships with the repository; the rest is ignored and is not a project source of truth. |
+| 29 native workflow skills | Asset discovery is recorded; runtime is `not-run`. |
+| Stage skills | Assembly sources exist; discovery and runtime are `not-run` in the matrix. |
+| One partial browser verification driver | Provides a CDP connection and recipe runner; runtime is `not-run`. |
+| Four host-dependent capabilities | Remote event intake, background wakeup, remote merge, and persistent orchestration require host support. Runtime is `not-run`. |
 
-`templates/` is the assembly source. `docs/agents/` contains this repository's assembled documents and explanatory cases. The gate checks the declared relationship between templates and assembled documents.
+**None of the matrix entries currently claim `runtime: passed`.** An asset path, a discovery result, or a passing gate must not be presented as that claim.
 
-## Language and ownership
+### A failure you can trace
 
-Native `SKILL.md` files and skill templates use English for routing and execution. Project governance documents may use the target project's selected language. Machine-facing fields, frontmatter, paths, and identifiers remain English.
+The [self-hosted assembly case](docs/agents/assembly-case.md) follows a real source-stamp bug through historical commits and reproducible checks:
 
-The project owns assembly behavior and first-party workflow assets. Finished skills belong in the separate finished-skill repository. This repository does not copy or depend on an external workflow package.
+```text
+Old parser          Parser fixed         Source stamp corrected
+4 reported drifts → 1 source fault      → 5 section checks pass
+```
+
+Content inspection still found three differences in that historical snapshot. The case keeps that result visible and marks fresh-session behavior as unverified.
+
+## Workflow
+
+Assembly checks the source version, inventories the target, proposes values, reviews collisions, writes approved assets with source stamps, and runs the target gate. A collision produces a draft with absorbed and unabsorbed items. A failed gate remains a failed result in the report.
+
+```text
+templates → target inventory → approved assembly → target gate → evidence report
+```
+
+Tasks follow seven stages, with `ship` handling closeout after acceptance:
+
+```text
+route → map when needed → question → spec → tickets → implement → accept
+                                                                  ↓
+                                                            ship closeout
+```
+
+The route adapts to the task. Read-only questions can end after research; diagnosed bugs can enter implementation. Stages do not grant merge, deployment, deletion, or external-message permission.
+
+<details>
+<summary><strong>The seven stages and their exit evidence</strong></summary>
+
+| Stage | Skill | Exit evidence |
+| --- | --- | --- |
+| Route | `agent-workflow` | The next stage and its inputs are stated. |
+| Map | [chart](templates/stage-skills/chart/SKILL.md) | Child tickets are resolved and decisions are recorded. |
+| Question | [drill](templates/stage-skills/drill/SKILL.md) | No unresolved hard stops remain for this work; decisions and terms are recorded. |
+| Spec | [charter](templates/stage-skills/charter/SKILL.md) | The authoritative specification is published to the remote issue tracker. |
+| Tickets | [slice](templates/stage-skills/slice/SKILL.md) | Independently verifiable tickets have acceptance behavior and blocking edges. |
+| Implement | [build](templates/stage-skills/build/SKILL.md) | The agreed gate passes and full logs are available. |
+| Accept | [gate](templates/stage-skills/gate/SKILL.md) | Findings have dispositions, specification conflicts are handled, and the result is registered. |
+
+[ship](templates/stage-skills/ship/SKILL.md) records release order, rollback, handoff, and lessons. It is not an eighth stage.
+
+Read the [development workflow](docs/agents/dev-workflow.md) for stage exits and the [execution recipes](docs/agents/execution.md) for runtime contracts. In this repository, development tickets live under `.agents/`; specifications and maps stay on the remote issue tracker.
+
+</details>
 
 ## Development checks
 
-Run the narrow check first, then the full gate and assembly check before delivery.
+Repository checks use built-in modules. CI selects Node.js 24. Run the narrow checks first, then the full gate and assembly path:
 
 ```powershell
 node scripts/validate.mjs --quick
@@ -221,15 +183,32 @@ node scripts/dogfood.mjs $(git rev-parse --short HEAD)
 git diff --check
 ```
 
-These PowerShell commands require Git and Node.js. CI uses Node.js 24. No dependency installation is needed for the repository's checks.
+| Tool | What the result establishes |
+| --- | --- |
+| `validate.mjs` | Template consistency, ownership, stamps, slots, text and skill shape, and checker health. Default mode includes checker self-tests. |
+| `validate.mjs --list` | The actual check list, categories, corpus floors, and source files. |
+| `dogfood.mjs` | Mechanical assembly behavior in a temporary target repository. |
+| `check-assembly.mjs <target-project>` | A read-only section comparison of stamped assets; `--content` adds content comparison. It does not upgrade the target. |
 
-The full gate and dogfood provide mechanical delivery evidence, not a real agent-session acceptance test. Do not report a host-dependent capability as verified unless the target host and the real user path were exercised.
+These tools do not establish real host discovery, external authentication, or end-to-end agent behavior.
+
+## Find your way around
+
+| Path | Responsibility |
+| --- | --- |
+| [templates/](templates/) | Assembly sources for rules, skills, validators, hooks, and runtime helpers. |
+| [skills/setup/](skills/setup/) | The assembly entry point. |
+| [scripts/install-skills.mjs](scripts/install-skills.mjs) | Local installation of setup and optional global stage skills. |
+| [skills/workflow/](skills/workflow/) | The native workflow router, leaf skills, and capability matrix. |
+| [templates/stage-skills/](templates/stage-skills/) | Project stage skills. |
+| [docs/agents/](docs/agents/) | This repository's assembled documents, usage cases, and README illustration. |
+| [scripts/](scripts/) | Checks, assembly inspection, and runtime implementations. |
+| `.agents/` | Fully local process data, ignored by this repository. In an assembled target repository, the `.agents/skills/` subtree is an assembly asset and ships with that target repository. |
+
+Templates are the assembly source; this repository's assembled instances are checked against their declared source relationships. Application starters and language-specific project templates are outside this repository's scope.
 
 ## Acknowledgements
 
-The workflow design in this repository was informed by ideas from:
+Workflow ideas draw on [mattpocock/skills](https://github.com/mattpocock/skills) and [pstack](https://github.com/cursor/plugins/tree/main/pstack). README navigation and information hierarchy draw on [Best-README-Template](https://github.com/othneildrew/Best-README-Template) and [awesome-readme](https://github.com/matiassingers/awesome-readme).
 
-- [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) — skill organization and invocation mechanics.
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack) — workflow routing and review mechanisms.
-
-All implementations here are independently written in this repository's own wording and scale. External product names appear only in this section, as permitted by the external-name boundary in `AGENTS.md`.
+The implementation, wording, and banner are authored for this repository. References credit ideas; they are not installed dependencies.
