@@ -77,13 +77,15 @@ export const checks = [
         if (!lines.some((l) => /^on:/.test(l))) out.push({ file: f, loc: 1, msg: '缺顶层 on 触发声明' });
         if (!lines.some((l) => /^jobs:/.test(l))) out.push({ file: f, loc: 1, msg: '缺顶层 jobs 声明' });
         const jobsLine = lines.findIndex((l) => /^jobs:\s*$/.test(l));
+        const nextTopLevel = lines.findIndex((line, index) => index > jobsLine && /^[^\s#]/.test(line));
+        const jobsEnd = nextTopLevel < 0 ? lines.length : nextTopLevel;
         const jobStarts = jobsLine < 0 ? [] : lines
           .map((line, index) => ({ line, index }))
-          .filter(({ line, index }) => index > jobsLine && /^  [A-Za-z0-9_-]+:\s*$/.test(line))
+          .filter(({ line, index }) => index > jobsLine && index < jobsEnd && /^  [A-Za-z0-9_-]+:\s*$/.test(line))
           .map(({ index }) => index);
         for (const [jobIndex, start] of jobStarts.entries()) {
-          const end = jobStarts[jobIndex + 1] ?? lines.findIndex((line, index) => index > start && /^\S/.test(line));
-          const block = lines.slice(start, end < 0 ? lines.length : end);
+          const end = jobStarts[jobIndex + 1] ?? jobsEnd;
+          const block = lines.slice(start, end);
           if (!block.some((line) => /^    permissions:/.test(line))) {
             out.push({ file: f, loc: start + 1, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' });
           }
