@@ -91,6 +91,37 @@ test('ci-hygiene:缺顶层 permissions 必须报出', () => {
   assert.ok(run(fixture({ [WF]: bad })).some((f) => /未在顶层声明 permissions/.test(f.msg)));
 });
 
+test('ci-hygiene:顶层权限不能替代作业显式权限', () => {
+  const bad = good.replace('    permissions:\n      contents: read\n', '');
+  assert.deepEqual(run(fixture({ [WF]: bad })), [
+    { file: WF, loc: 9, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+  ]);
+});
+
+test('ci-hygiene:作业空权限集也算显式声明', () => {
+  const emptyPermissions = good.replace('    permissions:\n      contents: read', '    permissions: {}');
+  assert.deepEqual(run(fixture({ [WF]: emptyPermissions })), []);
+});
+
+test('ci-hygiene:相邻作业的权限不能替代缺失声明', () => {
+  const twoJobs = `${good}  b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - run: echo b
+`;
+  assert.deepEqual(run(fixture({ [WF]: twoJobs })), []);
+  const missingSecond = twoJobs.replace('    permissions: {}\n', '');
+  assert.deepEqual(run(fixture({ [WF]: missingSecond })), [
+    { file: WF, loc: 17, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+  ]);
+  const missingFirst = twoJobs.replace('    permissions:\n      contents: read\n', '');
+  assert.deepEqual(run(fixture({ [WF]: missingFirst })), [
+    { file: WF, loc: 9, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+  ]);
+});
+
 test('ci-hygiene:危险触发器无豁免注释必须报出,带豁免注释则不报', () => {
   const bad = good.replace('on:\n  push:', 'on:\n  pull_request_target:');
   assert.ok(run(fixture({ [WF]: bad })).some((f) => /危险触发器 pull_request_target/.test(f.msg)));

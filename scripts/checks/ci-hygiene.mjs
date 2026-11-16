@@ -19,7 +19,7 @@ export const checks = [
   {
     id: 'ci-hygiene',
     kind: 'structural',
-    hint: '动作钉全 SHA 并尾随版本注释;顶层声明 permissions;危险触发器须带豁免注释;作业须有硬超时',
+    hint: '动作钉全 SHA 并尾随版本注释;顶层及逐作业声明 permissions;危险触发器须带豁免注释;作业须有硬超时',
     // 语料面为空即故障:没有工作流时「零违规」是假绿(与判定件契约的语料下限同轴)
     floor: 1,
     face: ['.github/'],
@@ -84,6 +84,9 @@ export const checks = [
         for (const [jobIndex, start] of jobStarts.entries()) {
           const end = jobStarts[jobIndex + 1] ?? lines.findIndex((line, index) => index > start && /^\S/.test(line));
           const block = lines.slice(start, end < 0 ? lines.length : end);
+          if (!block.some((line) => /^    permissions:/.test(line))) {
+            out.push({ file: f, loc: start + 1, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' });
+          }
           if (!block.some((line) => /^    timeout-minutes:\s*[1-9]\d*\s*$/.test(line))) {
             out.push({ file: f, loc: start + 1, msg: '作业缺少正数 timeout-minutes(防止门禁永久挂起)' });
           }
