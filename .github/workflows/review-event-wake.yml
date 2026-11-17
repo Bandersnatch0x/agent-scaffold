@@ -1,0 +1,23 @@
+name: review-event-wake-probe
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  request-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Submit an actionable review from the workflow bot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST \
+            "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews" \
+            -f "commit_id=${{ github.event.pull_request.head.sha }}" \
+            -f "event=REQUEST_CHANGES" \
+            -f "body=Real scheduler wake probe from the workflow bot. Do not merge."
