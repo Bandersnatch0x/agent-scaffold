@@ -7,10 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const cli = fileURLToPath(new URL('../task-record.mjs', import.meta.url));
 const step = (id = 'inspect', extra = {}) => ({ id, role: 'worker', kind: 'investigate', dependsOn: [], inputs: ['source.txt'], outputs: [], writePaths: [], requirements: [{ id: 'works', description: '检查实际结果' }], ...extra });
 const command = (code, timeoutMs = 5000) => ({ argv: [process.execPath, '-e', code], timeoutMs, env: {} });
+const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 
 function invoke(root, name, args, expected = 0, env = process.env) {
   const result = spawnSync(process.execPath, [cli, name, '--root', root, ...args], { encoding: 'utf8', timeout: 15000, env });
@@ -93,6 +95,49 @@ test('task-record: 导入证据、最小输入包和宿主回执绑定', { timeo
   assert.equal(f.call('status').done, false);
 });
 
+test('task-record: relatedRefs、直接依赖证据和最近失败上下文进入输入包摘要', { timeout: 60000 }, (t) => {
+  const f = fixture(t, [
+    step('one', { outputs: ['.scratch/one.txt'] }),
+    step('two', { inputs: [], outputs: ['.scratch/two.txt'], dependsOn: ['one'] }),
+  ]);
+  f.manifest.relatedRefs = ['ticket:42', 'opaque://design/7'];
+  f.init();
+  const first = f.call('start', ['--step', 'one']);
+  f.put('.scratch/one.txt', 'output');
+  f.put('.scratch/evidence-one.txt', 'evidence');
+  const passed = f.put('.scratch/result.json', { outcome: 'passed', checks: [{ id: 'works', status: 'passed', evidence: ['.scratch/evidence-one.txt'] }] });
+  f.call('finish', ['--attempt', first.attemptId, '--from', passed]);
+  const dependent = f.call('start', ['--step', 'two']);
+  assert.deepEqual(dependent.packet.relatedRefs, f.manifest.relatedRefs);
+  assert.deepEqual(dependent.packet.dependencies, [{
+    stepId: 'one', attemptId: first.attemptId,
+    outputs: JSON.parse(readFileSync(join(f.root, '.scratch/task/attempts', first.attemptId, 'finished.json'), 'utf8')).outputs,
+    evidence: JSON.parse(readFileSync(join(f.root, '.scratch/task/attempts', first.attemptId, 'finished.json'), 'utf8')).evidence,
+  }]);
+  const { packetDigest, ...body } = dependent.packet;
+  assert.equal(packetDigest, createHash('sha256').update(JSON.stringify(canonical(body))).digest('hex'));
+  const packetFile = join(f.root, '.scratch/task/attempts', dependent.attemptId, 'packet.json');
+  const tampered = JSON.parse(readFileSync(packetFile, 'utf8'));
+  tampered.relatedRefs[0] = 'changed';
+  writeFileSync(packetFile, JSON.stringify(tampered));
+  assert.equal(f.call('status').reconcile, true);
+  writeFileSync(packetFile, JSON.stringify(dependent.packet));
+  tampered.previousFailure = { attemptId: 'forged', outcome: 'failed', reasons: [] };
+  writeFileSync(packetFile, JSON.stringify(tampered));
+  assert.equal(f.call('status').reconcile, true);
+  writeFileSync(packetFile, JSON.stringify(dependent.packet));
+  f.call('abandon', ['--attempt', dependent.attemptId, '--reason', '结束上下文检查']);
+
+  const retry = fixture(t, [step('retry')]); retry.init();
+  const failAttempt = retry.call('start', ['--step', 'retry']);
+  const failed = retry.put('.scratch/failed.json', { outcome: 'failed', checks: [{ id: 'works', status: 'failed', evidence: [] }] });
+  retry.call('finish', ['--attempt', failAttempt.attemptId, '--from', failed], 1);
+  const failedContext = retry.call('start', ['--step', 'retry']);
+  assert.deepEqual(failedContext.packet.previousFailure, { attemptId: failAttempt.attemptId, outcome: 'failed', reasons: ['检查未全部通过'] });
+  const legacy = fixture(t, [step('inspect')]); legacy.init();
+  assert.deepEqual(legacy.call('start', ['--step', 'inspect']).packet.relatedRefs, []);
+});
+
 test('task-record: 非零、启动错误与超时绝不成功，未知执行须放弃', { timeout: 60000 }, (t) => {
   for (const [cmd, unknown] of [[command('process.exit(7)'), false], [{ argv: ['missing-task-record-executable'], timeoutMs: 1000, env: {} }, false], [command('setInterval(()=>{},100)', 100), true]]) {
     const f = fixture(t, [step('inspect', { command: cmd })]); f.init();
@@ -131,7 +176,7 @@ test('task-record: 只读步骤改代码失败，最新失败不能退回旧通�
 });
 
 test('task-record: 无效清单、路径越界、回执提升与残留锁显式拒绝', { timeout: 60000 }, (t) => {
-  const invalid = [m => { m.steps = []; }, m => { m.steps[0].inputs = ['../escape']; }, m => { m.steps[0].outputs = ['.scratch/task/fake']; }, m => { m.steps[0].outputs = ['*.txt']; }, m => { m.steps[0].dependsOn = ['inspect']; }, m => { m.steps[0].requirements = []; }];
+  const invalid = [m => { m.steps = []; }, m => { m.steps[0].inputs = ['../escape']; }, m => { m.steps[0].outputs = ['.scratch/task/fake']; }, m => { m.steps[0].outputs = ['*.txt']; }, m => { m.steps[0].dependsOn = ['inspect']; }, m => { m.steps[0].requirements = []; }, m => { m.relatedRefs = []; }, m => { m.relatedRefs = ['same', 'same']; }, m => { m.relatedRefs = ['valid', 3]; }];
   if (process.platform === 'win32') invalid.push(m => { m.steps[0].outputs = ['.scratch/TASK/fake']; });
   for (const change of invalid) {
     const f = fixture(t); change(f.manifest);
