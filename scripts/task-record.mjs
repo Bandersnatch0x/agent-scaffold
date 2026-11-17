@@ -72,6 +72,7 @@ function fileState(ctx, relative, record = false) {
 function validateManifest(ctx, manifest) {
   requireThat(manifest?.version === 1 && ['explore', 'workflow'].includes(manifest.mode), '清单 version 或 mode 无效');
   for (const key of ['id', 'goal', 'sourceRef']) requireThat(text(manifest[key]), `清单缺少 ${key}`);
+  if (manifest.relatedRefs !== undefined) requireThat(Array.isArray(manifest.relatedRefs) && manifest.relatedRefs.length > 0 && manifest.relatedRefs.every(text) && new Set(manifest.relatedRefs).size === manifest.relatedRefs.length, 'relatedRefs 必须是非空且唯一的字符串数组');
   requireThat(Array.isArray(manifest.steps) && manifest.steps.length > 0, '清单至少需要一步');
   const previous = new Set();
   for (const step of manifest.steps) {
@@ -199,17 +200,20 @@ function start(ctx, stepId, source) {
     }
     const inputs = step.inputs.map(name => fileState(ctx, name));
     requireThat(inputs.every(file => !file.missing), '输入文件缺失');
+    const previousFailure = attempts.filter(attempt => attempt.started.stepId === step.id && attempt.finished?.outcome === 'failed').at(-1);
     const sequence = attempts.length ? Number(attempts.at(-1).id.slice(0, 8)) + 1 : 1;
     requireThat(sequence <= 99999999, 'attempt 序号耗尽');
     const attemptId = `${String(sequence).padStart(8, '0')}-${randomUUID()}`;
     const dependencies = Object.fromEntries(step.dependsOn.map(id => [id, state.steps.find(item => item.id === id).attemptId]));
     const body = {
       goal: ctx.manifest.goal, sourceRef: ctx.manifest.sourceRef, attemptId,
+      relatedRefs: ctx.manifest.relatedRefs ?? [],
       step: { id: step.id, role: step.role, kind: step.kind }, inputs,
       dependencies: step.dependsOn.map(id => {
         const attempt = attempts.find(item => item.id === dependencies[id]);
-        return { stepId: id, attemptId: attempt.id, outputs: attempt.finished.outputs };
+        return { stepId: id, attemptId: attempt.id, outputs: attempt.finished.outputs, evidence: attempt.finished.evidence };
       }),
+      previousFailure: previousFailure ? { attemptId: previousFailure.id, outcome: previousFailure.finished.outcome, reasons: previousFailure.finished.reasons } : null,
       outputs: step.outputs, writePaths: step.writePaths, requirements: step.requirements,
     };
     const packetDigest = digest(body);
