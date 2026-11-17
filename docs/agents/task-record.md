@@ -47,7 +47,7 @@ node scripts/task-record.mjs status --root . --task .scratch/tasks/check-result
 
 ## 命令与返回值
 
-所有命令返回 JSON。退出码 `0` 表示操作或查询成功；`1` 表示运行或完成失败、超时未知；`2` 表示参数、记录或执行前置条件错误。`status`、`list` 退出码为 `0` 不表示任务完成，须读取单项 `done`。
+所有命令返回 JSON。退出码 `0` 表示操作或查询成功；`1` 表示运行或完成失败、超时未知；`2` 表示参数、记录或执行前置条件错误。`status`、`list`、`inspect` 退出码为 `0` 不表示任务完成，须读取单项 `done`。
 
 | 命令 | 附加参数 | 行为 |
 | --- | --- | --- |
@@ -59,8 +59,9 @@ node scripts/task-record.mjs status --root . --task .scratch/tasks/check-result
 | `abandon` | `--attempt <id> --reason <text>` | 确认旧执行已停止后记录放弃 |
 | `status` | 无 | 只读检查有效性和下一动作 |
 | `list` | `--tasks <相对父目录>` | 只读汇总直接子任务的状态和下一动作 |
+| `inspect` | `--tasks <相对父目录>` | 只读筛出异常任务并汇总已有证据和失败历史 |
 
-这些命令都需要 `--root <git-root>`；单任务命令使用 `--task <root-relative-directory>`，`list` 使用 `--tasks`。`start` 返回 `attemptId`、`packetDigest` 和 `packet`；`run`、`finish` 返回 `attemptId` 和 `outcome`。`status` 返回 `done`、`reconcile`、`steps` 及 `next`。每个步骤列出 `id`、`status`，已有尝试还包含 `attemptId` 与来源 `command` 或 `imported`。
+这些命令都需要 `--root <git-root>`；单任务命令使用 `--task <root-relative-directory>`，`list`、`inspect` 使用 `--tasks`。`start` 返回 `attemptId`、`packetDigest` 和 `packet`；`run`、`finish` 返回 `attemptId` 和 `outcome`。`status` 返回 `done`、`reconcile`、`steps` 及 `next`。每个步骤列出 `id`、`status`，已有尝试还包含 `attemptId` 与来源 `command` 或 `imported`。
 
 ```powershell
 node scripts/task-record.mjs list --root . --tasks .scratch/tasks
@@ -70,7 +71,19 @@ node scripts/task-record.mjs list --root . --tasks .scratch/tasks
 
 父目录必须存在、是仓内合法路径、无符号链接祖先、被整体忽略且不含已跟踪文件；父目录错误退出 `2`。子任务缺少清单、记录损坏或为符号链接时，该项返回 `done:false`、`reconcile:true` 和带原因的 `next.action:"reconcile"`，继续检查其他子任务。子链接不会读取目标。单任务 `status` 的非法路径或链接路径仍退出 `2`。
 
-`status`、`list` 只读取记录和仓库状态，允许只读仓库查询，不执行清单命令，不自动恢复，也不检测进程是否仍在运行。`next` 仅为建议动作。汇总是逐项观察，期间发生的写入可能使某项需要对账，不能视为整个目录的原子快照。
+```powershell
+node scripts/task-record.mjs inspect --root . --tasks .scratch/tasks
+```
+
+`inspect` 保留 `list` 的原状态字段，并额外返回 `diagnostics`。只保留 `reconcile:true`，或任一步骤状态为 `stale`、`failed`、`unfinished` 的任务；`pending`、`passed`、`done`、`abandoned` 本身不触发收录。排序、父目录校验和逐项损坏隔离与 `list` 一致。查询成功退出 `0`，包括查到异常；空目录或无异常返回 `{"tasks":[]}`；父目录或参数错误退出 `2`。
+
+`diagnostics.lastValidEvidence` 取最近一次已闭合通过的 attempt，包含 `stepId`、`attemptId`、`outputs`、`evidence`、`finishedAt` 和 `validNow`。`validNow` 表示该 attempt 在当前派生状态中仍为 passed；历史通过但现已 stale 时仍保留证据并给 `false`。没有通过 attempt 时为 `null`。
+
+`diagnostics.failures` 包含已闭合 failed attempt 数 `count`、最近失败 `latest`，以及同一原因在按 attempt 去重后出现至少两次的 `repeatedReasons`；每项给出原因、次数和关联步骤/attempt。它只复用记录中的 `reasons`，不推断产品根因。`diagnostics.unfinishedAttempts` 列出未闭合 attempt 的步骤、attempt、来源与 `createdAt`，只说明记录未闭合，不证明进程仍存活。建议动作仍使用原 `next`。
+
+记录损坏到无法安全读取 attempt 历史时，`diagnostics` 为 `null`，原 `reconcile` 原因仍保留，其他任务继续返回。
+
+`status`、`list`、`inspect` 只读取记录和仓库状态，允许只读仓库查询，不执行清单命令，不写记录、不清锁、不自动恢复，也不检测进程是否仍在运行。`inspect` 的诊断来自已有 attempt 记录，不推断失败根因。`next` 仅为建议动作。汇总是逐项观察，期间发生的写入可能使某项需要对账，不能视为整个目录的原子快照。
 
 `run` 使用参数数组、`shell:false`、仓库根目录工作目录和有限超时。需要管道或重定向时写成明确的脚本并直接调用解释器。某些平台的批处理入口无法直接启动，会记录启动失败。标准输出和错误输出直接写入尝试目录的 `stdout.log`、`stderr.log`；`execution.json` 保存原始退出码、信号、错误、超时标志、耗时及日志摘要。
 

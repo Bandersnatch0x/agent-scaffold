@@ -2,7 +2,7 @@
 // 本仓自加：普通任务记录的真实命令行回归。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, unlinkSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -341,4 +341,142 @@ test('task-record: list 拒绝链接父目录及祖先，子链接逐项对账�
   assert.deepEqual(overview.tasks[2], { task: '.scratch/task', ...f.call('status') });
   for (const parent of ['.scratch/outside-link', '.scratch/inside-link', '.scratch/inside-link/child']) invoke(f.root, 'list', ['--tasks', parent], 2);
   invoke(f.root, 'status', ['--task', '.scratch/inside-link'], 2);
+});
+
+test('task-record: inspect 只筛异常，保留完整状态且不写入或执行', { timeout: 60000 }, (t) => {
+  const f = fixture(t);
+  const parent = '.scratch/任务 空格';
+  const call = (task, name, args = [], expected = 0) => invoke(f.root, name, ['--task', `${parent}/${task}`, ...args], expected);
+  const init = (task, steps) => call(task, 'init', ['--from', f.put('.scratch/input.json', { ...f.manifest, steps })]);
+  init('Z-done', [step('inspect', { command: command('') })]);
+  call('Z-done', 'run', ['--step', 'inspect']);
+  init('a-pending', [step('inspect', { command: command('require("node:fs").writeFileSync(".scratch/unexpected-run", "executed")') })]);
+  f.put('.scratch/stale-input', 'before');
+  init('b-stale', [step('inspect', { inputs: ['.scratch/stale-input'], command: command('') })]);
+  call('b-stale', 'run', ['--step', 'inspect']);
+  f.put('.scratch/stale-input', 'after');
+  init('c-unfinished', [step()]);
+  call('c-unfinished', 'start', ['--step', 'inspect']);
+  init('d-failed', [step('inspect', { command: command('process.exit(7)') })]);
+  call('d-failed', 'run', ['--step', 'inspect'], 1);
+  call('d-failed', 'run', ['--step', 'inspect'], 1);
+  init('e-abandoned', [step()]);
+  const abandoned = call('e-abandoned', 'start', ['--step', 'inspect']);
+  call('e-abandoned', 'abandon', ['--attempt', abandoned.attemptId, '--reason', '已确认执行停止']);
+  init('f-lock', [step()]);
+  f.put(`${parent}/f-lock/lock`, 'interrupted');
+  f.put(`${parent}/g-corrupt/manifest.json`, '{broken');
+  mkdirSync(join(f.root, parent, 'h-missing', 'nested'), { recursive: true });
+  init('i-broken-attempt', [step()]);
+  const broken = call('i-broken-attempt', 'start', ['--step', 'inspect']);
+  f.put(`${parent}/i-broken-attempt/attempts/${broken.attemptId}/packet.json`, '{broken');
+  init('j-failed-after-pass', [
+    step('one', { inputs: [], outputs: ['.scratch/one.txt'], command: command('require("node:fs").writeFileSync(".scratch/one.txt", "ok")') }),
+    step('two', { inputs: [], kind: 'implement', dependsOn: ['one'], outputs: ['.scratch/two.txt'], writePaths: ['.scratch/two.txt'], command: command('process.exit(7)') }),
+  ]);
+  call('j-failed-after-pass', 'run', ['--step', 'one']);
+  call('j-failed-after-pass', 'run', ['--step', 'two'], 1);
+  f.put(`${parent}/ordinary-file`, 'ignore');
+  const snapshot = (directory = f.root) => readdirSync(directory, { withFileTypes: true })
+    .filter(entry => entry.name !== '.git').sort((a, b) => a.name.localeCompare(b.name))
+    .map(entry => [entry.name, entry.isDirectory() ? snapshot(join(directory, entry.name)) : readFileSync(join(directory, entry.name)).toString('base64')]);
+  const before = snapshot();
+  const overview = invoke(f.root, 'list', ['--tasks', parent]);
+  assert.deepEqual(overview.tasks.map(item => [item.task.slice(parent.length + 1), item.done, item.reconcile, item.steps[0]?.status]), [
+    ['Z-done', true, false, 'passed'], ['a-pending', false, false, 'pending'], ['b-stale', false, false, 'stale'],
+    ['c-unfinished', false, true, 'unfinished'], ['d-failed', false, false, 'failed'], ['e-abandoned', false, false, 'abandoned'],
+    ['f-lock', false, true, 'pending'], ['g-corrupt', false, true, undefined], ['h-missing', false, true, undefined], ['i-broken-attempt', false, true, undefined],
+    ['j-failed-after-pass', false, false, 'passed'],
+  ]);
+  const inspected = invoke(f.root, 'inspect', ['--tasks', parent]);
+  const names = ['b-stale', 'c-unfinished', 'd-failed', 'f-lock', 'g-corrupt', 'h-missing', 'i-broken-attempt', 'j-failed-after-pass'].map(name => `${parent}/${name}`);
+  assert.deepEqual(Object.keys(inspected), ['tasks']);
+  assert.deepEqual(inspected.tasks.map(item => item.task), names);
+  for (const [index, item] of inspected.tasks.entries()) {
+    const { diagnostics, ...status } = item;
+    assert.deepEqual(status, overview.tasks.find(task => task.task === names[index]));
+    assert.ok(diagnostics === null || typeof diagnostics === 'object');
+    const { task, ...reported } = status;
+    assert.deepEqual(reported, invoke(f.root, 'status', ['--task', task]));
+  }
+  assert.equal(inspected.tasks[0].diagnostics.lastValidEvidence.validNow, false);
+  assert.ok(inspected.tasks[0].diagnostics.lastValidEvidence.evidence.length > 0);
+  assert.equal(inspected.tasks[1].diagnostics.unfinishedAttempts.length, 1);
+  assert.equal(inspected.tasks[1].diagnostics.lastValidEvidence, null);
+  assert.equal(inspected.tasks[4].diagnostics, null);
+  assert.equal(inspected.tasks[5].diagnostics, null);
+  assert.equal(inspected.tasks[6].diagnostics, null);
+  assert.equal(inspected.tasks[2].diagnostics.failures.count, 2);
+  assert.deepEqual(inspected.tasks[2].diagnostics.failures.repeatedReasons.map(item => [item.reason, item.count]), [['检查未全部通过', 2]]);
+  assert.equal(inspected.tasks[7].diagnostics.lastValidEvidence.stepId, 'one');
+  assert.equal(inspected.tasks[7].diagnostics.lastValidEvidence.validNow, true);
+  assert.equal(inspected.tasks[7].diagnostics.failures.count, 1);
+  assert.ok(inspected.tasks[0].steps[0].reasons.length > 0);
+  assert.deepEqual(inspected.tasks[3].next, { action: 'reconcile', reason: '存在记录锁' });
+  assert.deepEqual(snapshot(), before);
+  assert.equal(existsSync(join(f.root, '.scratch/unexpected-run')), false);
+  const failedAttempt = inspected.tasks[2].diagnostics.failures.latest.attemptId;
+  const failedPath = join(f.root, parent, 'd-failed', 'attempts', failedAttempt, 'finished.json');
+  writeFileSync(failedPath, JSON.stringify({ ...JSON.parse(readFileSync(failedPath, 'utf8')), reasons: 'broken' }));
+  const passedAttempt = inspected.tasks[7].diagnostics.lastValidEvidence.attemptId;
+  const startedPath = join(f.root, parent, 'j-failed-after-pass', 'attempts', passedAttempt, 'started.json');
+  writeFileSync(startedPath, JSON.stringify({ ...JSON.parse(readFileSync(startedPath, 'utf8')), source: 'self-reported' }));
+  const corruptBefore = snapshot();
+  const corruptInspect = invoke(f.root, 'inspect', ['--tasks', parent]).tasks;
+  const corruptReasons = corruptInspect.find(task => task.task === `${parent}/d-failed`);
+  const corruptStarted = corruptInspect.find(task => task.task === `${parent}/j-failed-after-pass`);
+  assert.equal(corruptReasons.reconcile, true);
+  assert.equal(corruptReasons.diagnostics, null);
+  assert.match(corruptReasons.next.reason, /完成记录损坏/);
+  assert.equal(corruptStarted.reconcile, true);
+  assert.equal(corruptStarted.diagnostics, null);
+  assert.match(corruptStarted.next.reason, /started 记录损坏/);
+  assert.deepEqual(snapshot(), corruptBefore);
+});
+
+test('task-record: inspect 无异常返回空，父目录及参数错误退出2', { timeout: 60000 }, (t) => {
+  const f = fixture(t);
+  assert.deepEqual(invoke(f.root, 'inspect', ['--tasks', '.scratch']), { tasks: [] });
+  f.init();
+  assert.deepEqual(invoke(f.root, 'inspect', ['--tasks', '.scratch']), { tasks: [] });
+  f.call('run', ['--step', 'inspect']);
+  assert.deepEqual(invoke(f.root, 'inspect', ['--tasks', '.scratch']), { tasks: [] });
+  f.put('.scratch/file', 'ordinary');
+  mkdirSync(join(f.root, 'visible'));
+  f.put('.scratch/tracked/leak', 'tracked');
+  const add = spawnSync('git', ['-C', f.root, 'add', '-f', '.scratch/tracked/leak'], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(add.status, 0, add.stderr);
+  for (const parent of ['.scratch/missing', '.scratch/file', '../escape', resolve(f.root, '.scratch/task'), '.scratch/./task', '.scratch\\task', '.git', 'visible', '.scratch/tracked']) {
+    assert.equal(typeof invoke(f.root, 'inspect', ['--tasks', parent], 2).error, 'string', parent);
+  }
+  for (const args of [[], ['--task', '.scratch/task'], ['--tasks'], ['--tasks', '.scratch', '--task', '.scratch/task'], ['--tasks', '.scratch', '--tasks', '.scratch'], ['--tasks', '.scratch', '--unknown', 'value'], ['--tasks', '.scratch', '--root', f.root]]) {
+    assert.equal(typeof invoke(f.root, 'inspect', args, 2).error, 'string');
+  }
+  invoke(join(f.root, '.scratch'), 'inspect', ['--tasks', 'empty'], 2);
+});
+
+test('task-record: inspect 拒绝链接父目录和祖先，子链接只对账不读目标', { timeout: 60000 }, (t) => {
+  const f = fixture(t);
+  f.init();
+  const outside = mkdtempSync(join(tmpdir(), 'task-inspect-outside-'));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  writeFileSync(join(outside, 'manifest.json'), 'outside sentinel');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  symlinkSync(outside, join(f.root, '.scratch/outside-link'), linkType);
+  symlinkSync(join(f.root, '.scratch/task'), join(f.root, '.scratch/inside-link'), linkType);
+  const inspected = invoke(f.root, 'inspect', ['--tasks', '.scratch']);
+  assert.deepEqual(inspected.tasks.map(item => item.task), ['.scratch/inside-link', '.scratch/outside-link']);
+  const overview = invoke(f.root, 'list', ['--tasks', '.scratch']);
+  for (const [index, item] of inspected.tasks.entries()) {
+    const { diagnostics, ...status } = item;
+    assert.equal(diagnostics, null);
+    assert.deepEqual(status, overview.tasks[index]);
+    assert.equal(item.reconcile, true);
+    assert.deepEqual(item.steps, []);
+    assert.equal(item.next.action, 'reconcile');
+    assert.match(item.next.reason, /符号链接/);
+  }
+  assert.equal(readFileSync(join(outside, 'manifest.json'), 'utf8'), 'outside sentinel');
+  assert.deepEqual(readdirSync(outside), ['manifest.json']);
+  for (const parent of ['.scratch/outside-link', '.scratch/inside-link', '.scratch/inside-link/child']) invoke(f.root, 'inspect', ['--tasks', parent], 2);
 });

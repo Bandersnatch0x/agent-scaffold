@@ -127,12 +127,17 @@ function loadAttempts(ctx) {
     const started = read('started');
     const packet = read('packet');
     requireThat(started?.attemptId === id && packet?.attemptId === id, `reconcile: attempt 记录不完整 ${id}`);
+    requireThat(text(started.stepId) && ['command', 'imported'].includes(started.source) && text(started.createdAt), `reconcile: started 记录损坏 ${id}`);
     requireThat(Array.isArray(started.before?.files) && digest(started.before.files) === started.before.digest && Array.isArray(started.inputs), `reconcile: 前像损坏 ${id}`);
     const { packetDigest, ...body } = packet;
     requireThat(digest(body) === packetDigest && started.packetDigest === packetDigest, `reconcile: packet 已变更 ${id}`);
     const finished = read('finished');
     requireThat(!finished || (finished.attemptId === id && finished.startedDigest === digest(started) && finished.packetDigest === packetDigest), `reconcile: finished 绑定损坏 ${id}`);
-    requireThat(!finished || (['passed', 'failed', 'abandoned'].includes(finished.outcome) && Array.isArray(finished.after?.files) && digest(finished.after.files) === finished.after.digest && Array.isArray(finished.outputs) && Array.isArray(finished.evidence)), `reconcile: 完成记录损坏 ${id}`);
+    requireThat(!finished || (['passed', 'failed', 'abandoned'].includes(finished.outcome)
+      && (finished.outcome === 'abandoned' ? text(finished.reason) : Array.isArray(finished.reasons) && finished.reasons.every(text))
+      && text(finished.finishedAt)
+      && Array.isArray(finished.after?.files) && digest(finished.after.files) === finished.after.digest
+      && Array.isArray(finished.outputs) && Array.isArray(finished.evidence)), `reconcile: 完成记录损坏 ${id}`);
     return { id, started, packet, finished, execution: read('execution'), receipt: read('receipt') };
   });
 }
@@ -342,43 +347,91 @@ function abandon(ctx, id, reason) {
   });
 }
 const reconcileStatus = error => ({ done: false, reconcile: true, steps: [], next: { action: 'reconcile', reason: error.message } });
-function readStatus(ctx) {
+function readStatusDetailed(ctx) {
   checkedPath(ctx, ctx.task, { record: true, directory: true });
-  try { validateRecordDirectory(ctx); }
-  catch (error) { return reconcileStatus(error); }
-  const manifestPath = checkedPath(ctx, `${ctx.task}/manifest.json`, { record: true });
   try {
+    validateRecordDirectory(ctx);
+    const manifestPath = checkedPath(ctx, `${ctx.task}/manifest.json`, { record: true });
     ctx.manifest = validateManifest(ctx, readJson(manifestPath));
-    return derive(ctx, loadAttempts(ctx));
-  } catch (error) { return reconcileStatus(error); }
+    const attempts = loadAttempts(ctx);
+    return { status: derive(ctx, attempts), attempts };
+  } catch (error) { return { status: reconcileStatus(error), attempts: null }; }
 }
-function listTasks(root, tasks) {
+function readStatus(ctx) {
+  return readStatusDetailed(ctx).status;
+}
+function diagnoseAttempts(attempts, status) {
+  const passed = attempts.filter(attempt => attempt.finished?.outcome === 'passed').at(-1);
+  const passedStep = passed && status.steps.find(step => step.id === passed.started.stepId && step.attemptId === passed.id);
+  const failed = attempts.filter(attempt => attempt.finished?.outcome === 'failed');
+  const reasons = new Map();
+  for (const attempt of failed) {
+    for (const reason of new Set(Array.isArray(attempt.finished.reasons) ? attempt.finished.reasons : [])) {
+      const item = reasons.get(reason) ?? { reason, count: 0, stepIds: [], attemptIds: [] };
+      item.count++;
+      if (!item.stepIds.includes(attempt.started.stepId)) item.stepIds.push(attempt.started.stepId);
+      item.attemptIds.push(attempt.id);
+      reasons.set(reason, item);
+    }
+  }
+  const latest = failed.at(-1);
+  return {
+    lastValidEvidence: passed ? {
+      stepId: passed.started.stepId, attemptId: passed.id, validNow: passedStep?.status === 'passed',
+      outputs: passed.finished.outputs, evidence: passed.finished.evidence, finishedAt: passed.finished.finishedAt,
+    } : null,
+    failures: {
+      count: failed.length,
+      latest: latest ? {
+        stepId: latest.started.stepId, attemptId: latest.id,
+        reasons: Array.isArray(latest.finished.reasons) ? latest.finished.reasons : [], finishedAt: latest.finished.finishedAt,
+      } : null,
+      repeatedReasons: [...reasons.values()].filter(item => item.count >= 2)
+        .sort((a, b) => b.count - a.count || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0)),
+    },
+    unfinishedAttempts: attempts.filter(attempt => !attempt.finished).map(attempt => ({
+      stepId: attempt.started.stepId, attemptId: attempt.id, source: attempt.started.source, createdAt: attempt.started.createdAt,
+    })),
+  };
+}
+function listTaskRows(root, tasks, read, onError) {
   const parent = { root, task: tasks };
   const directory = checkedPath(parent, tasks, { record: true, directory: true });
   requireThat(fs.lstatSync(directory).isDirectory(), `需要任务父目录: ${tasks}`);
   validateRecordDirectory(parent);
-  const entries = fs.readdirSync(directory, { withFileTypes: true })
+  return fs.readdirSync(directory, { withFileTypes: true })
     .filter(entry => entry.isDirectory() || entry.isSymbolicLink())
-    .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-  return { tasks: entries.map(entry => {
-    const task = `${tasks}/${entry.name}`;
-    try {
-      requireThat(!entry.isSymbolicLink(), `不支持符号链接任务: ${task}`);
-      return { task, ...readStatus({ root, task }) };
-    } catch (error) { return { task, ...reconcileStatus(error) }; }
-  }) };
+    .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    .map(entry => {
+      const ctx = { root, task: `${tasks}/${entry.name}` };
+      try {
+        requireThat(!entry.isSymbolicLink(), `不支持符号链接任务: ${ctx.task}`);
+        return read(ctx);
+      } catch (error) { return onError(ctx, error); }
+    });
+}
+function listTasks(root, tasks) {
+  return { tasks: listTaskRows(root, tasks, ctx => ({ task: ctx.task, ...readStatus(ctx) }), (ctx, error) => ({ task: ctx.task, ...reconcileStatus(error) })) };
+}
+function inspectTasks(root, tasks) {
+  const tasksWithDiagnostics = listTaskRows(root, tasks, ctx => {
+    const { status, attempts } = readStatusDetailed(ctx);
+    return { task: ctx.task, ...status, diagnostics: attempts ? diagnoseAttempts(attempts, status) : null };
+  }, (ctx, error) => ({ task: ctx.task, ...reconcileStatus(error), diagnostics: null }));
+  return { tasks: tasksWithDiagnostics.filter(task => task.reconcile || task.steps.some(step => ['stale', 'failed', 'unfinished'].includes(step.status))) };
 }
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   const options = {};
-  requireThat(['init', 'start', 'run', 'receipt', 'finish', 'abandon', 'status', 'list'].includes(command), '命令须为 init/start/run/receipt/finish/abandon/status/list');
-  const permitted = ['--root', command === 'list' ? '--tasks' : '--task', ...({ init: ['--from'], start: ['--step'], run: ['--step'], receipt: ['--attempt', '--from'], finish: ['--attempt', '--from'], abandon: ['--attempt', '--reason'], status: [], list: [] }[command])];
+  requireThat(['init', 'start', 'run', 'receipt', 'finish', 'abandon', 'status', 'list', 'inspect'].includes(command), '命令须为 init/start/run/receipt/finish/abandon/status/list/inspect');
+  const permitted = ['--root', ['list', 'inspect'].includes(command) ? '--tasks' : '--task', ...({ init: ['--from'], start: ['--step'], run: ['--step'], receipt: ['--attempt', '--from'], finish: ['--attempt', '--from'], abandon: ['--attempt', '--reason'], status: [], list: [], inspect: [] }[command])];
   requireThat(args.length % 2 === 0, '参数必须是名称和值');
   for (let i = 0; i < args.length; i += 2) { requireThat(permitted.includes(args[i]) && options[args[i]] === undefined && text(args[i + 1]), '参数未知、重复或缺值'); options[args[i]] = args[i + 1]; }
   for (const key of permitted) requireThat(options[key] !== undefined, `缺少 ${key}`);
   const root = fs.realpathSync(path.resolve(options['--root']));
   requireThat(git(root, ['rev-parse', '--is-inside-work-tree']).stdout.trim() === 'true' && git(root, ['rev-parse', '--show-prefix']).stdout.trim() === '', '--root 必须是仓库根目录');
   if (command === 'list') return listTasks(root, options['--tasks']);
+  if (command === 'inspect') return inspectTasks(root, options['--tasks']);
   const ctx = { root, task: options['--task'] };
   if (command === 'status') return readStatus(ctx);
   const taskDir = checkedPath(ctx, ctx.task, { record: true, directory: true });

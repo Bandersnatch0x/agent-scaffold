@@ -68,4 +68,5 @@ test('装配:shell 的连续 # 指引整块剔除,普通注释保留', () => {
 test('装配:文件尾归一到恰好一个换行', () => {
   assert.equal(assemble('x\n\n\n'), 'x\n');
   assert.equal(assemble('x'), 'x\n');
+  assert.equal(assemble('A\r\n\r\n<!-- 可选段:演示 开 -->\r\n段\r\n<!-- 可选段:演示 关闭 -->\r\n', { optionalSections: { 演示: 'off' } }), 'A\r\n');
 });

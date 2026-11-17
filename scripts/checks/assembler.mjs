@@ -110,7 +110,8 @@ export function assemble(templateText, { slots = {}, optionalSections = {}, drop
   out = stripGuides(out);
   out = dropRuleLines(out, dropRules);
   out = fillSlots(out, slots);
-  out = `${out.replace(/\n+$/, '')}\n`;
+  const ending = out.endsWith('\r\n') ? '\r\n' : '\n';
+  out = `${out.replace(/(?:\r?\n)+$/, '')}${ending}`;
   // 三条后置断言:装配件里不该再出现槽位、可选段标记、装配指引。
   // 槽位那条由 fillSlots 保证;后两条只有「标记没配上对」或「名字没登记」才会触发。
   if (SECTION_LEFT.test(out)) throw new Error('装配失败:残留可选段标记(段名未在 optionalSections 中登记?)');

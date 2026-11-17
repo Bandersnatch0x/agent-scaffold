@@ -402,7 +402,7 @@ writeFileSync(join(F, '.scratch/task-manifest.json'), JSON.stringify({
 }));
 const runTask = (command, args = []) => {
   const result = spawnSync(process.execPath, ['scripts/task-record.mjs', command,
-    '--root', F, ...(command === 'list' ? ['--tasks', '.scratch'] : ['--task', '.scratch/task-record']), ...args], {
+    '--root', F, ...(['list', 'inspect'].includes(command) ? ['--tasks', '.scratch'] : ['--task', '.scratch/task-record']), ...args], {
     cwd: F, encoding: 'utf8', timeout: 15000,
   });
   check(`F:任务记录 CLI ${command} 成功`, result.status === 0,
@@ -424,6 +424,20 @@ if (taskInit.status === 0) {
       && JSON.stringify(JSON.parse(taskList.stdout)) === JSON.stringify({
         tasks: [{ task: '.scratch/task-record', ...JSON.parse(taskStatus.stdout) }],
       }));
+    const taskInspect = runTask('inspect');
+    check('F:目标仓 inspect 在任务完成时为空', taskInspect.status === 0
+      && JSON.stringify(JSON.parse(taskInspect.stdout)) === JSON.stringify({ tasks: [] }));
+    writeFileSync(join(F, 'result.txt'), 'changed after completion\n');
+    const staleInspect = runTask('inspect');
+    const staleTask = staleInspect.status === 0 ? JSON.parse(staleInspect.stdout).tasks[0] : null;
+    check('F:目标仓 inspect 返回失效任务和最后有效证据', staleInspect.status === 0
+      && staleTask?.task === '.scratch/task-record'
+      && staleTask.steps[0].status === 'stale'
+      && staleTask.diagnostics.lastValidEvidence.stepId === 'write'
+      && staleTask.diagnostics.lastValidEvidence.validNow === false
+      && staleTask.diagnostics.lastValidEvidence.outputs.some(file => file.path === 'result.txt')
+      && staleTask.diagnostics.failures.count === 0
+      && staleTask.diagnostics.unfinishedAttempts.length === 0);
   }
 }
 check('F:显式任务记录装配复跑零写入', assembleRuntime(F, { enableTaskRecord: true }) === 0);
