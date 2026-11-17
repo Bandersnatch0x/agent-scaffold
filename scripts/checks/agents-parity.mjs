@@ -51,9 +51,11 @@ export const FAMILIES = [
       { template: 'templates/runtime/automation-policy.mjs', instance: 'scripts/automation-policy.mjs' },
       { template: 'templates/runtime/platform-observer.mjs', instance: 'scripts/platform-observer.mjs' },
       { template: 'templates/runtime/merge-executor.mjs', instance: 'scripts/merge-executor.mjs' },
+      { template: 'templates/runtime/task-record.mjs', instance: 'scripts/task-record.mjs' },
       { template: 'templates/runtime/checks/automation-policy.test.mjs', instance: 'scripts/checks/automation-policy.test.mjs' },
       { template: 'templates/runtime/checks/platform-observer.test.mjs', instance: 'scripts/checks/platform-observer.test.mjs' },
       { template: 'templates/runtime/checks/merge-executor.test.mjs', instance: 'scripts/checks/merge-executor.test.mjs' },
+      { template: 'templates/runtime/checks/task-record.test.mjs', instance: 'scripts/checks/task-record.test.mjs' },
     ],
   },
 ];

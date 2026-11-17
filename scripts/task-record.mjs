@@ -337,23 +337,48 @@ function abandon(ctx, id, reason) {
     return finished;
   });
 }
+const reconcileStatus = error => ({ done: false, reconcile: true, steps: [], next: { action: 'reconcile', reason: error.message } });
+function readStatus(ctx) {
+  checkedPath(ctx, ctx.task, { record: true, directory: true });
+  try { validateRecordDirectory(ctx); }
+  catch (error) { return reconcileStatus(error); }
+  const manifestPath = checkedPath(ctx, `${ctx.task}/manifest.json`, { record: true });
+  try {
+    ctx.manifest = validateManifest(ctx, readJson(manifestPath));
+    return derive(ctx, loadAttempts(ctx));
+  } catch (error) { return reconcileStatus(error); }
+}
+function listTasks(root, tasks) {
+  const parent = { root, task: tasks };
+  const directory = checkedPath(parent, tasks, { record: true, directory: true });
+  requireThat(fs.lstatSync(directory).isDirectory(), `需要任务父目录: ${tasks}`);
+  validateRecordDirectory(parent);
+  const entries = fs.readdirSync(directory, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() || entry.isSymbolicLink())
+    .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  return { tasks: entries.map(entry => {
+    const task = `${tasks}/${entry.name}`;
+    try {
+      requireThat(!entry.isSymbolicLink(), `不支持符号链接任务: ${task}`);
+      return { task, ...readStatus({ root, task }) };
+    } catch (error) { return { task, ...reconcileStatus(error) }; }
+  }) };
+}
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   const options = {};
-  requireThat(['init', 'start', 'run', 'receipt', 'finish', 'abandon', 'status'].includes(command), '命令须为 init/start/run/receipt/finish/abandon/status');
-  const permitted = ['--root', '--task', ...({ init: ['--from'], start: ['--step'], run: ['--step'], receipt: ['--attempt', '--from'], finish: ['--attempt', '--from'], abandon: ['--attempt', '--reason'], status: [] }[command])];
+  requireThat(['init', 'start', 'run', 'receipt', 'finish', 'abandon', 'status', 'list'].includes(command), '命令须为 init/start/run/receipt/finish/abandon/status/list');
+  const permitted = ['--root', command === 'list' ? '--tasks' : '--task', ...({ init: ['--from'], start: ['--step'], run: ['--step'], receipt: ['--attempt', '--from'], finish: ['--attempt', '--from'], abandon: ['--attempt', '--reason'], status: [], list: [] }[command])];
   requireThat(args.length % 2 === 0, '参数必须是名称和值');
   for (let i = 0; i < args.length; i += 2) { requireThat(permitted.includes(args[i]) && options[args[i]] === undefined && text(args[i + 1]), '参数未知、重复或缺值'); options[args[i]] = args[i + 1]; }
   for (const key of permitted) requireThat(options[key] !== undefined, `缺少 ${key}`);
   const root = fs.realpathSync(path.resolve(options['--root']));
   requireThat(git(root, ['rev-parse', '--is-inside-work-tree']).stdout.trim() === 'true' && git(root, ['rev-parse', '--show-prefix']).stdout.trim() === '', '--root 必须是仓库根目录');
+  if (command === 'list') return listTasks(root, options['--tasks']);
   const ctx = { root, task: options['--task'] };
+  if (command === 'status') return readStatus(ctx);
   const taskDir = checkedPath(ctx, ctx.task, { record: true, directory: true });
-  try { validateRecordDirectory(ctx); }
-  catch (error) {
-    if (command === 'status') return { done: false, reconcile: true, steps: [], next: { action: 'reconcile', reason: error.message } };
-    throw error;
-  }
+  validateRecordDirectory(ctx);
   const manifestPath = checkedPath(ctx, `${ctx.task}/manifest.json`, { record: true });
   if (command === 'init') {
     requireThat(!exists(taskDir), '任务目录已存在，拒绝覆盖');
@@ -362,13 +387,7 @@ async function main() {
     withLock(ctx, () => writeOnce(manifestPath, ctx.manifest));
     return { task: ctx.task, manifestDigest: digest(ctx.manifest), done: false };
   }
-  try {
-    ctx.manifest = validateManifest(ctx, readJson(manifestPath));
-    if (command === 'status') return derive(ctx, loadAttempts(ctx));
-  } catch (error) {
-    if (command === 'status') return { done: false, reconcile: true, steps: [], next: { action: 'reconcile', reason: error.message } };
-    throw error;
-  }
+  ctx.manifest = validateManifest(ctx, readJson(manifestPath));
   if (command === 'start') return start(ctx, options['--step'], 'imported');
   if (command === 'run') return run(ctx, options['--step']);
   if (command === 'receipt') return receipt(ctx, options['--attempt'], readJson(options['--from']));

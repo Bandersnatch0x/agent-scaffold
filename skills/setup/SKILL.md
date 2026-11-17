@@ -12,7 +12,7 @@ Assemble agent assets from this repository into the current project. Each subcom
 | Command | Installs |
 | --- | --- |
 | `/setup agents` | Root agent rules, thin `CLAUDE.md`, workflow and tracker documents, the native workflow pack, and seven stage skills. No external workflow package is required. |
-| `/setup runtime` | Read-only authorization and platform-observer assets by default. The remote-writing merge executor requires explicit opt-in. |
+| `/setup runtime` | Read-only authorization and platform-observer assets by default. The remote-writing merge executor and local-command task recorder each require their own explicit opt-in. |
 | `/setup skill <name>` | One skill skeleton. |
 | `/setup verify` | Browser verification skill, case directory, and CDP driver. Evidence stays under `.scratch/verify/`. |
 | `/setup plugin <name>` | One plugin skeleton with manifests and a skill directory. |
@@ -63,11 +63,12 @@ Runtime assets are a separate family. They are not implicit in `/setup agents`.
 
 1. Read `templates/runtime/SLOTS.md`.
 2. Require the base agent assets and target gate to be ready.
-3. Install `automation-policy.mjs` and `platform-observer.mjs` by default. Install `merge-executor.mjs` only after explicit confirmation.
+3. Install `automation-policy.mjs` and `platform-observer.mjs` by default. Install `merge-executor.mjs` and `task-record.mjs` only when each asset is explicitly selected. Selecting one never selects the other; neither a default nor a bulk selection enables them.
 4. Copy runtime sources to `scripts/` and tests to `scripts/checks/`. Apply the existing stamp and collision rules.
 5. For the executor, require a control-plane signing key, `AGENT_SCAFFOLD_AUTH_PUBLIC_KEY`, `AGENT_SCAFFOLD_RECORD_SECRET`, and `AGENT_SCAFFOLD_AUTH_REVALIDATOR`. Without them, install only read-only assets and report the executor as unavailable.
-6. Run only offline runtime tests in the project gate. Never run the observer or executor as part of the offline gate.
-7. Report each asset as installed, current, pending approval, or stopped on drift. Report host discovery, credentials, network, and persistent runtime separately.
+6. The task recorder writes local records and can run manifest-declared commands. It requires no merge credentials. Installation does not execute those commands or grant merge or deployment authority. Records must stay in an ignored directory inside the target repository. Explain that write-path checks happen after execution, imported reports are not independent verification, and command logs may retain sensitive output.
+7. Run only offline runtime tests in the project gate. Never run the observer, merge executor, or project task manifest commands as part of the offline gate. When the task recorder is selected, run its installed `scripts/checks/task-record.test.mjs` and an `init` / `run` / `status` smoke in a disposable Git repository using the installed CLI. Check the declared output and `status.done`; retain the command output as evidence.
+8. Report each asset as installed, current, pending approval, or stopped on drift. Report host discovery, credentials, network, and persistent runtime separately.
 
 ## /setup skill <name>
 
