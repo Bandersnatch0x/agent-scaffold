@@ -50,3 +50,5 @@ node scripts/task-events.mjs poll --root . --repo Bandersnatch0x/agent-scaffold 
 ```
 
 只有 precheck 退出 `0` 时宿主才启动代理。任务读取 `.agents/task-events/latest.json` 的 `events`：`host` 事件按确定性动作处理；`model` 事件才判断归属。每个事件先 `claim`，取得 token 后处理并 `ack`；未取得 token 必须跳过。代理崩溃且未 `ack` 时，租约到期后会重新派发。所有远端写入、合并或消息回复仍须另有明确授权。
+
+如果 automation 运行在独立 worktree，precheck 必须将 `--root` 显式指向该 worktree 的绝对路径。宿主的项目 runContext 可能仍指项目主仓，使用相对 `.` 会让 precheck 与代理读取不同状态目录；`--root` 不得依赖宿主 cwd 推断。
