@@ -426,6 +426,8 @@ test('task-events: 状态文件与目录符号链接被拒绝', t => {
 
 test('task-events: 真实 CLI 的 exit-new 保持待处理直到显式确认', t => {
   const root = fixture(t);
+  const cliNow = Date.now();
+  const recent = offsetMs => new Date(cliNow - offsetMs).toISOString();
   const fixtureFile = join(root, 'gh.json');
   const stub = join(root, 'gh-stub.mjs');
   writeFileSync(stub, `
@@ -440,11 +442,25 @@ process.stdout.write(JSON.stringify(args[0] === 'repo' ? { nameWithOwner: data.r
   const invoke = (...args) => spawnSync(process.execPath, [CLI, ...args], {
     encoding: 'utf8', timeout: 15_000, env: common,
   });
-  writeFileSync(fixtureFile, JSON.stringify({ repo: REPO, runs: [run(1)], pulls: [] }));
+  writeFileSync(fixtureFile, JSON.stringify({
+    repo: REPO,
+    runs: [run(1, { createdAt: recent(180_000), updatedAt: recent(120_000) })],
+    pulls: [],
+  }));
   const pollArgs = ['poll', '--root', root, '--repo', REPO, '--since-hours', '24', '--exit-new'];
   assert.equal(invoke(...pollArgs).status, 1);
   assert.equal(invoke(...pollArgs).status, 1);
-  writeFileSync(fixtureFile, JSON.stringify({ repo: REPO, runs: [run(1), run(2)], pulls: [pull(7, [review(11)])] }));
+  writeFileSync(fixtureFile, JSON.stringify({
+    repo: REPO,
+    runs: [
+      run(1, { createdAt: recent(180_000), updatedAt: recent(120_000) }),
+      run(2, { createdAt: recent(90_000), updatedAt: recent(60_000) }),
+    ],
+    pulls: [{
+      ...pull(7, [{ ...review(11), submittedAt: recent(30_000) }]),
+      updatedAt: recent(20_000),
+    }],
+  }));
   const actionable = invoke(...pollArgs);
   assert.equal(actionable.status, 0, actionable.stderr);
   assert.equal(JSON.parse(actionable.stdout).actionableCount, 2);
