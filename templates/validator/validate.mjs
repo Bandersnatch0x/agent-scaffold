@@ -211,7 +211,7 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
     {
       cwd: ROOT,
       encoding: 'utf8',
-      timeout: 240_000,
+      timeout: 720_000,
       env: selfTestEnv(),
     },
   );

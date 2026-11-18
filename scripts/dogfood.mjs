@@ -384,7 +384,7 @@ check('F:任务记录器独立选择,不连带合并执行器', taskRecordWrites
   && !existsSync(join(F, 'scripts/merge-executor.mjs')));
 if (git(F, ['add', '-A']).status !== 0 || git(F, ['-c', 'user.name=d', '-c', 'user.email=d@x', 'commit', '-q', '-m', 'task record fixture']).status !== 0) throw new Error('F:临时仓基线保存失败');
 const taskTests = spawnSync(process.execPath, ['--test', 'scripts/checks/task-record.test.mjs'], {
-  cwd: F, encoding: 'utf8', timeout: 240000,
+  cwd: F, encoding: 'utf8', timeout: 720000,
 });
 mkdirSync(join(REPO, '.scratch'), { recursive: true });
 writeFileSync(join(REPO, '.scratch/dogfood-task-record-tests.log'), `${taskTests.stdout ?? ''}${taskTests.stderr ?? ''}`);

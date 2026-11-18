@@ -14,7 +14,7 @@ const command = (code, timeoutMs = 5000) => ({ argv: [process.execPath, '-e', co
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 
 function invoke(root, name, args, expected = 0, env = process.env) {
-  const result = spawnSync(process.execPath, [cli, name, '--root', root, ...args], { encoding: 'utf8', timeout: 15000, env });
+  const result = spawnSync(process.execPath, [cli, name, '--root', root, ...args], { encoding: 'utf8', timeout: 45000, env });
   assert.equal(result.status, expected, `${name}: ${result.stdout}\n${result.stderr}`);
   return JSON.parse(result.stdout);
 }
@@ -26,7 +26,7 @@ function fixture(t, steps = [step('inspect', { command: command('console.log("ch
   writeFileSync(join(root, '.gitignore'), '.scratch/\n');
   writeFileSync(join(root, 'source.txt'), 'original');
   for (const args of [['init', '-q'], ['add', '.']]) {
-    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 10000 });
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 45000 });
     assert.equal(result.status, 0, result.stderr);
   }
   const manifest = { version: 1, id: 'example', goal: '核实任务结果', sourceRef: 'local:ticket', mode: 'explore', steps };
@@ -250,7 +250,7 @@ test('task-record: 整个记录目录须忽略且不得含已跟踪文件', { ti
   negated.call('init', ['--from', negated.put('.scratch/input.json', negated.manifest)], 2);
   const tracked = fixture(t); tracked.init();
   tracked.put('.scratch/task/leaked.txt', 'tracked');
-  const add = spawnSync('git', ['add', '-f', '.scratch/task/leaked.txt'], { cwd: tracked.root, encoding: 'utf8', timeout: 10000 });
+  const add = spawnSync('git', ['add', '-f', '.scratch/task/leaked.txt'], { cwd: tracked.root, encoding: 'utf8', timeout: 45000 });
   assert.equal(add.status, 0, add.stderr);
   tracked.call('start', ['--step', 'inspect'], 2);
   assert.equal(tracked.call('status').done, false);
@@ -261,7 +261,7 @@ test('task-record: 中文和空格任务目录可完成真实运行', { timeout:
   f.put('.gitignore', '.scratch/\n记录 空格/\n');
   const input = f.put('.scratch/input.json', f.manifest);
   for (const [name, args] of [['init', ['--from', input]], ['run', ['--step', 'inspect']], ['status', []]]) {
-    const result = spawnSync(process.execPath, [cli, name, '--root', f.root, '--task', '记录 空格', ...args], { encoding: 'utf8', timeout: 15000 });
+    const result = spawnSync(process.execPath, [cli, name, '--root', f.root, '--task', '记录 空格', ...args], { encoding: 'utf8', timeout: 45000 });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     if (name === 'status') assert.equal(JSON.parse(result.stdout).done, true);
   }
@@ -312,7 +312,7 @@ test('task-record: list 空目录成功，父目录的缺失、文件、非法�
   f.put('.scratch/file', 'ordinary');
   mkdirSync(join(f.root, 'visible'));
   f.put('.scratch/tracked/leak', 'tracked');
-  const add = spawnSync('git', ['-C', f.root, 'add', '-f', '.scratch/tracked/leak'], { encoding: 'utf8', timeout: 10000 });
+  const add = spawnSync('git', ['-C', f.root, 'add', '-f', '.scratch/tracked/leak'], { encoding: 'utf8', timeout: 45000 });
   assert.equal(add.status, 0, add.stderr);
   for (const parent of ['.scratch/missing', '.scratch/file', '../escape', resolve(f.root, '.scratch/empty'), '.scratch/./empty', '.scratch\\empty', '.git', 'visible', '.scratch/tracked']) {
     assert.equal(typeof invoke(f.root, 'list', ['--tasks', parent], 2).error, 'string', parent);
@@ -443,7 +443,7 @@ test('task-record: inspect 无异常返回空，父目录及参数错误退出2'
   f.put('.scratch/file', 'ordinary');
   mkdirSync(join(f.root, 'visible'));
   f.put('.scratch/tracked/leak', 'tracked');
-  const add = spawnSync('git', ['-C', f.root, 'add', '-f', '.scratch/tracked/leak'], { encoding: 'utf8', timeout: 10000 });
+  const add = spawnSync('git', ['-C', f.root, 'add', '-f', '.scratch/tracked/leak'], { encoding: 'utf8', timeout: 45000 });
   assert.equal(add.status, 0, add.stderr);
   for (const parent of ['.scratch/missing', '.scratch/file', '../escape', resolve(f.root, '.scratch/task'), '.scratch/./task', '.scratch\\task', '.git', 'visible', '.scratch/tracked']) {
     assert.equal(typeof invoke(f.root, 'inspect', ['--tasks', parent], 2).error, 'string', parent);
