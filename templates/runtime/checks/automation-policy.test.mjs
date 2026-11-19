@@ -28,6 +28,14 @@ const sample = () => {
   evidence: { runId: 'run-1', taskId: 'task-1', repo: 'example/repo', pr: 7, headSha: head, baseSha: base,
     verifierId: 'actor:2', verdict: 'pass', unresolved: 0, expiresAt: future, refs: ['receipt:7'] },
   };
+  input.grant.targets[0].acceptance = { ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`, requirements: ['AC-1', 'AC-2'] };
+  input.evidence.acceptance = {
+    ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`,
+    results: [
+      { requirementId: 'AC-1', status: 'passed', refs: ['receipt:7'] },
+      { requirementId: 'AC-2', status: 'passed', refs: ['receipt:7'] },
+    ],
+  };
   input.authorization = createAuthorization(input, privateKey);
   return input;
 };
@@ -87,6 +95,27 @@ test('准入:同运行中的另一任务验收也不能借用', () => {
 });
 
 const cases = [
+  ['旧授权缺契约', (x) => { delete x.grant.targets[0].acceptance; }, 2, 'acceptance_shape'],
+  ['旧报告缺逐项结果', (x) => { delete x.evidence.acceptance; }, 2, 'acceptance_shape'],
+  ['空要求集合', (x) => { x.grant.targets[0].acceptance.requirements = []; }, 2, 'acceptance_shape'],
+  ['重复要求', (x) => { x.grant.targets[0].acceptance.requirements = ['AC-1', 'AC-1']; }, 2, 'acceptance_shape'],
+  ['空要求编号', (x) => { x.grant.targets[0].acceptance.requirements = ['']; }, 2, 'acceptance_shape'],
+  ['畸形授权版本', (x) => { x.grant.targets[0].acceptance.revision = 'latest'; }, 2, 'acceptance_shape'],
+  ['畸形报告版本', (x) => { x.evidence.acceptance.revision = 'SHA256:' + 'C'.repeat(64); }, 2, 'acceptance_shape'],
+  ['空契约位置', (x) => { x.grant.targets[0].acceptance.ref = ''; }, 2, 'acceptance_shape'],
+  ['结果不是集合', (x) => { x.evidence.acceptance.results = null; }, 2, 'acceptance_shape'],
+  ['版本不同', (x) => { x.evidence.acceptance.revision = 'sha256:' + 'd'.repeat(64); }, 3, 'acceptance_mismatch'],
+  ['契约位置不同', (x) => { x.evidence.acceptance.ref = 'spec:14'; }, 3, 'acceptance_mismatch'],
+  ['遗漏要求', (x) => { x.evidence.acceptance.results.pop(); }, 3, 'acceptance_incomplete'],
+  ['重复结果', (x) => { x.evidence.acceptance.results[1] = x.evidence.acceptance.results[0]; }, 3, 'acceptance_incomplete'],
+  ['额外要求', (x) => { x.evidence.acceptance.results.push({ requirementId: 'AC-3', status: 'passed', refs: ['receipt:7'] }); }, 3, 'acceptance_incomplete'],
+  ['空覆盖', (x) => { x.evidence.acceptance.results = []; }, 3, 'acceptance_incomplete'],
+  ...['failed', 'unknown', 'not-run'].map((status) => [`逐项${status}不能被总体pass掩盖`, (x) => { x.evidence.acceptance.results[1] = { requirementId: 'AC-2', status, refs: [] }; }, 3, 'acceptance_not_passed']),
+  ['未定义状态', (x) => { x.evidence.acceptance.results[0].status = 'pass'; }, 2, 'acceptance_shape'],
+  ['通过无证据', (x) => { x.evidence.acceptance.results[0].refs = []; }, 3, 'acceptance_incomplete'],
+  ['逐项证据重复', (x) => { x.evidence.acceptance.results[0].refs = ['receipt:7', 'receipt:7']; }, 2, 'acceptance_shape'],
+  ['逐项证据不在索引', (x) => { x.evidence.acceptance.results[0].refs = ['receipt:other']; }, 3, 'acceptance_incomplete'],
+  ['授权新加要求不能沿用旧报告', (x) => { x.grant.targets[0].acceptance.requirements.push('AC-3'); }, 3, 'acceptance_incomplete'],
   ['仓库授权不可跨用', (x) => { x.grant.repo = 'example/other'; }, 3, 'scope_mismatch'],
   ['任务授权不可跨用', (x) => { x.request.taskId = 'task-2'; }, 3, 'scope_mismatch'],
   ['运行身份不可跨用', (x) => { x.run.runId = 'other'; }, 3, 'run_mismatch'],
@@ -129,6 +158,21 @@ const cases = [
   ['验收凭据缺失', (x) => { x.evidence.refs = []; }, 3, 'evidence_missing'],
   ['验收已过期', (x) => { x.evidence.expiresAt = '2000-01-01T00:00:00.000Z'; }, 3, 'evidence_expired'],
 ];
+for (const [name, change] of [
+  ['授权契约', (x) => { x.grant.targets[0].acceptance.requirements.pop(); }],
+  ['逐项结果', (x) => { x.evidence.acceptance.results.pop(); }],
+]) {
+  test(`准入:签后篡改${name}不可通过`, () => {
+    const input = sample(); change(input);
+    assert.equal(invoke(JSON.stringify(input)).value.reason, 'authorization_unavailable');
+  });
+}
+test('准入:不能串借另一目标的验收契约', () => {
+  const input = sample();
+  input.grant.targets.push({ taskId: 'task-2', pr: 8, acceptance: structuredClone(input.grant.targets[0].acceptance) });
+  input.grant.targets[0].acceptance.requirements.push('AC-3');
+  assert.equal(invoke(input).value.reason, 'acceptance_incomplete');
+});
 for (const [name, change, exit, reason] of cases) {
   test(`准入:${name}`, () => {
     const input = sample(); change(input);

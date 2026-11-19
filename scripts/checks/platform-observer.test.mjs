@@ -42,10 +42,12 @@ const threadsRead = (resolved = []) => {
 function evaluate(snapshot) {
   const input = {
     request: { runId: 'run-1', repo: REQUEST.repo, taskId: 'task-1', action: 'merge', pr: REQUEST.pr },
-    grant: { runId: 'run-1', repo: REQUEST.repo, taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: REQUEST.pr }], holds: [], expiresAt: FUTURE },
+    grant: { runId: 'run-1', repo: REQUEST.repo, taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: REQUEST.pr, acceptance: { ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`, requirements: ['AC-1'] } }], holds: [], expiresAt: FUTURE },
     run: { runId: 'run-1', revoked: false, paused: false, budgetExceeded: false, leaseCurrent: true, stopReached: false },
     snapshot,
-    evidence: { runId: 'run-1', taskId: 'task-1', repo: REQUEST.repo, pr: REQUEST.pr, headSha: snapshot.headSha, baseSha: snapshot.baseSha, verifierId: 'actor:2', verdict: 'pass', unresolved: 0, expiresAt: FUTURE, refs: ['receipt:7'] },
+    evidence: { runId: 'run-1', taskId: 'task-1', repo: REQUEST.repo, pr: REQUEST.pr, headSha: snapshot.headSha, baseSha: snapshot.baseSha, verifierId: 'actor:2', verdict: 'pass', unresolved: 0, expiresAt: FUTURE, refs: ['receipt:7'],
+    acceptance: { ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`, results: [{ requirementId: 'AC-1', status: 'passed', refs: ['receipt:7'] }] },
+    },
   };
   input.authorization = createAuthorization(input, privateKey);
   const r = spawnSync(process.execPath, [policy], {

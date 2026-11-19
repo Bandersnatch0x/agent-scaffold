@@ -10,6 +10,9 @@ const result = (state, reason, extra = {}) => ({ state, reason, evaluationOnly: 
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value) => typeof value === 'string' && value.length > 0 && value.length <= 1024 && value === value.trim();
 const strings = (value) => Array.isArray(value) && value.every(text) && new Set(value).size === value.length;
+const acceptanceVersion = (value) => record(value) && text(value.ref)
+  && typeof value.revision === 'string' && /^sha256:[a-f0-9]{64}$/.test(value.revision);
+const acceptanceStatuses = new Set(['passed', 'failed', 'unknown', 'not-run']);
 const repo = (value) => typeof value === 'string' && value.length <= 256 && /^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(value);
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 export const parseAuthorizationTime = (value) => {
@@ -124,6 +127,21 @@ export function assess(input, publicKey = process.env.AGENT_SCAFFOLD_AUTH_PUBLIC
   if (!strings(e.refs) || e.refs.length === 0) return result('blocked', 'evidence_missing');
   const evidenceExpires = parseAuthorizationTime(e.expiresAt);
   if (evidenceExpires === null || evidenceExpires <= now) return result('blocked', 'evidence_expired');
+  if (!g.targets.every(({ acceptance }) => acceptanceVersion(acceptance)
+    && strings(acceptance.requirements) && acceptance.requirements.length > 0)) return result('invalid', 'acceptance_shape');
+  const contract = g.targets.find((target) => target.taskId === q.taskId && target.pr === q.pr).acceptance;
+  const coverage = e.acceptance;
+  if (!acceptanceVersion(coverage) || !Array.isArray(coverage.results)
+    || !coverage.results.every((item) => record(item) && text(item.requirementId)
+      && acceptanceStatuses.has(item.status) && strings(item.refs))) return result('invalid', 'acceptance_shape');
+  if (coverage.ref !== contract.ref || coverage.revision !== contract.revision) return result('blocked', 'acceptance_mismatch');
+  const covered = new Set(coverage.results.map((item) => item.requirementId));
+  if (covered.size !== coverage.results.length || covered.size !== contract.requirements.length
+    || !contract.requirements.every((id) => covered.has(id))) return result('blocked', 'acceptance_incomplete');
+  if (coverage.results.some((item) => item.status !== 'passed')) return result('blocked', 'acceptance_not_passed');
+  if (coverage.results.some((item) => item.refs.length === 0 || !item.refs.every((ref) => e.refs.includes(ref)))) {
+    return result('blocked', 'acceptance_incomplete');
+  }
   return result('eligible', 'preflight_passed', {
     pin: { repo: q.repo, pr: q.pr, headSha: p.headSha, baseSha: p.baseSha },
     next: ['refresh_platform', 'conditional_write'],
@@ -148,11 +166,14 @@ if (process.argv.length === 3 && process.argv[2] === '--help') {
   console.log([
     '标准输入接收 request / grant / run / snapshot / evidence;仅评估,不读平台、不执行合并。',
     'authorization:受信控制面用 Ed25519 私钥签发的 claims 回执;本入口只用 AGENT_SCAFFOLD_AUTH_PUBLIC_KEY 验签。',
-    'request: runId/repo/taskId/action=merge/pr; grant: runId/repo/taskIds/actions/targets[{taskId,pr}]/holds/expiresAt或stopWhen。',
+    'request: runId/repo/taskId/action=merge/pr; grant: runId/repo/taskIds/actions/targets[{taskId,pr,acceptance}]/holds/expiresAt或stopWhen。',
+    'target.acceptance: ref/revision/requirements; revision为sha256:加64位小写十六进制,要求集合非空且唯一。',
     'run: runId/revoked/paused/budgetExceeded/leaseCurrent/stopReached; holds只接受动作名或*。',
     'snapshot: repo/pr/state/headSha/baseSha/authorId/checkedAt/isDraft/mergeable/mergeState/protection/checks/reviews。',
     'protection: known/satisfied/enforcesCurrentBase; checks: known/required/results[{name,state,headSha}]; reviews: known/unresolved/decision。',
     'evidence: runId/taskId/repo/pr/headSha/baseSha/verifierId/verdict/unresolved/expiresAt/refs;字段类型见公开入口测试。',
+    'evidence.acceptance: ref/revision/results[{requirementId,status,refs}];必须逐项覆盖授权要求,版本匹配且全部passed。',
+    '逐项状态只接受passed/failed/unknown/not-run;通过项必须有证据引用且属于evidence.refs。旧格式缺契约时拒绝。',
     '输入上限1MiB,时间采用带毫秒的UTC格式,观察不超过60秒;候选通过还必须带受信控制面授权回执。',
     '授权回执由受信控制面用私钥签发;本入口只用 AGENT_SCAFFOLD_AUTH_PUBLIC_KEY 验签,不持有签发私钥。',
     '退出码:0 候选通过,2 输入非法,3 阻塞,4 未知,5 已观察到合并。通过后仍需即时平台复查与条件写入。',

@@ -24,10 +24,18 @@ const PIN = { repo: 'example/repo', pr: 7, headSha: HEAD, baseSha: BASE };
 function authInput(pin) {
   return {
     request: { runId: 'run-1', repo: pin.repo, taskId: 'task-1', action: 'merge', pr: pin.pr },
-    grant: { runId: 'run-1', repo: pin.repo, taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: pin.pr }], holds: [], expiresAt: '2099-01-01T00:00:00.000Z' },
+    grant: { runId: 'run-1', repo: pin.repo, taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: pin.pr, acceptance: { ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`, requirements: ['AC-1'] } }], holds: [], expiresAt: '2099-01-01T00:00:00.000Z' },
     run: { runId: 'run-1', revoked: false, paused: false, budgetExceeded: false, leaseCurrent: true, stopReached: false },
-    snapshot: { repo: pin.repo, pr: pin.pr, headSha: pin.headSha, baseSha: pin.baseSha },
-    evidence: { runId: 'run-1', taskId: 'task-1', repo: pin.repo, pr: pin.pr, headSha: pin.headSha, baseSha: pin.baseSha, expiresAt: '2099-01-01T00:00:00.000Z' },
+    snapshot: {
+      ...pin, state: 'OPEN', authorId: 'actor:1', checkedAt: new Date().toISOString(),
+      isDraft: false, mergeable: 'MERGEABLE', mergeState: 'CLEAN',
+      protection: { known: true, satisfied: true, enforcesCurrentBase: true },
+      checks: { known: true, required: ['gate'], results: [{ name: 'gate', state: 'SUCCESS', headSha: pin.headSha }] },
+      reviews: { known: true, unresolved: 0, decision: 'APPROVED' },
+    },
+    evidence: { runId: 'run-1', taskId: 'task-1', repo: pin.repo, pr: pin.pr, headSha: pin.headSha, baseSha: pin.baseSha, verifierId: 'actor:2', verdict: 'pass', unresolved: 0, refs: ['receipt:7'], expiresAt: '2099-01-01T00:00:00.000Z',
+    acceptance: { ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`, results: [{ requirementId: 'AC-1', status: 'passed', refs: ['receipt:7'] }] },
+    },
   };
 }
 
@@ -83,7 +91,7 @@ const opts = (w, eligible, readPlatform) => ({
   cli: w.stub,
   authPublicKey: AUTH_PUBLIC_KEY,
   recordSecret: RECORD_SECRET,
-  readAuthorization: () => eligible.authorization,
+  readAuthorization: () => createAuthorization(authInput(eligible.pin), privateKey),
   readPlatform,
 });
 
