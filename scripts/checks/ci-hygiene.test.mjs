@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync as mkdtempRaw, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 
 // 自测夹具建在系统 Temp 下,进程退出时统一清理——否则每跑一次自测就留一批目录,
 // 积少成多会拖慢全盘扫描(实测数天内堆到数十万)。
@@ -63,6 +63,67 @@ test('ci-hygiene:合规工作流零违规', () => {
   assert.deepEqual(run(fixture({ [WF]: good })), []);
 });
 
+test('ci-hygiene:真实工作流的 on 移至 jobs 后仍零违规', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/gate.yml', import.meta.url), 'utf8');
+  const trigger = workflow.match(/^on:\r?\n(?:[ \t]+[^\n]*\r?\n)+/m)?.[0];
+  assert.ok(trigger, '真实工作流应有块状 on 声明');
+  assert.deepEqual(run(fixture({ [WF]: workflow })), []);
+  const reordered = `${workflow.replace(trigger, '')}\n${trigger}`;
+  assert.deepEqual(run(fixture({ [WF]: reordered })), []);
+});
+
+test('ci-hygiene:jobs 后置 env 子键不成为作业', () => {
+  const workflow = `${good}env:
+  FIRST:
+  SECOND:
+`;
+  assert.deepEqual(run(fixture({ [WF]: workflow })), []);
+});
+
+test('ci-hygiene:空行和零缩进注释不截断作业属性及后续作业', () => {
+  const workflow = `on: [push]
+permissions: {}
+jobs:
+
+# 首个作业
+  first:
+    permissions: {}
+
+# 第二个作业
+  second:
+    runs-on: ubuntu-latest
+
+# 末尾作业的属性
+    permissions: {}
+    timeout-minutes: 10
+`;
+  assert.deepEqual(run(fixture({ [WF]: workflow })), [
+    { file: WF, loc: 6, msg: '作业缺少正数 timeout-minutes(防止门禁永久挂起)' },
+  ]);
+});
+
+test('ci-hygiene:后置顶层映射不能补足缺失属性且违规保留绝对行号', () => {
+  const workflow = `name: boundary
+permissions: {}
+jobs:
+  first:
+    timeout-minutes: 10
+  second:
+    runs-on: ubuntu-latest
+env:
+  CONFIG: |
+    permissions: {}
+    timeout-minutes: 10
+on:
+  push:
+`;
+  assert.deepEqual(run(fixture({ [WF]: workflow })), [
+    { file: WF, loc: 4, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+    { file: WF, loc: 6, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+    { file: WF, loc: 6, msg: '作业缺少正数 timeout-minutes(防止门禁永久挂起)' },
+  ]);
+});
+
 test('ci-hygiene:动作未钉全 SHA 必须报出', () => {
   const bad = good.replace(`actions/checkout@${OK_SHA} # v7.0.1`, 'actions/checkout@v7');
   const found = run(fixture({ [WF]: bad }));
@@ -89,6 +150,37 @@ test('ci-hygiene:注释不像版本号(散文)必须报出', () => {
 test('ci-hygiene:缺顶层 permissions 必须报出', () => {
   const bad = good.replace('permissions: {}\n\n', '');
   assert.ok(run(fixture({ [WF]: bad })).some((f) => /未在顶层声明 permissions/.test(f.msg)));
+});
+
+test('ci-hygiene:顶层权限不能替代作业显式权限', () => {
+  const bad = good.replace('    permissions:\n      contents: read\n', '');
+  assert.deepEqual(run(fixture({ [WF]: bad })), [
+    { file: WF, loc: 9, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+  ]);
+});
+
+test('ci-hygiene:作业空权限集也算显式声明', () => {
+  const emptyPermissions = good.replace('    permissions:\n      contents: read', '    permissions: {}');
+  assert.deepEqual(run(fixture({ [WF]: emptyPermissions })), []);
+});
+
+test('ci-hygiene:相邻作业的权限不能替代缺失声明', () => {
+  const twoJobs = `${good}  b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - run: echo b
+`;
+  assert.deepEqual(run(fixture({ [WF]: twoJobs })), []);
+  const missingSecond = twoJobs.replace('    permissions: {}\n', '');
+  assert.deepEqual(run(fixture({ [WF]: missingSecond })), [
+    { file: WF, loc: 17, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+  ]);
+  const missingFirst = twoJobs.replace('    permissions:\n      contents: read\n', '');
+  assert.deepEqual(run(fixture({ [WF]: missingFirst })), [
+    { file: WF, loc: 9, msg: '作业缺少显式 permissions(每个作业都必须声明最小权限)' },
+  ]);
 });
 
 test('ci-hygiene:危险触发器无豁免注释必须报出,带豁免注释则不报', () => {

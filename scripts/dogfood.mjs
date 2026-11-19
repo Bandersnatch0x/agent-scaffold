@@ -27,9 +27,11 @@ const RUNTIME_FILES = [
   ['automation-policy.mjs', 'scripts/automation-policy.mjs'],
   ['platform-observer.mjs', 'scripts/platform-observer.mjs'],
   ['merge-executor.mjs', 'scripts/merge-executor.mjs'],
+  ['task-record.mjs', 'scripts/task-record.mjs'],
   ['checks/automation-policy.test.mjs', 'scripts/checks/automation-policy.test.mjs'],
   ['checks/platform-observer.test.mjs', 'scripts/checks/platform-observer.test.mjs'],
   ['checks/merge-executor.test.mjs', 'scripts/checks/merge-executor.test.mjs'],
+  ['checks/task-record.test.mjs', 'scripts/checks/task-record.test.mjs'],
 ];
 const NATIVE_WORKFLOW_FILES = [];
 const NATIVE_WORKFLOW_ROOT = join(REPO, 'skills/workflow');
@@ -138,10 +140,11 @@ function assembleValidator(root) {
   return writes;
 }
 
-function assembleRuntime(root, { enableExecutor = false } = {}) {
+function assembleRuntime(root, { enableExecutor = false, enableTaskRecord = false } = {}) {
   let writes = 0;
   for (const [source, target] of RUNTIME_FILES) {
     if (!enableExecutor && /merge-executor/.test(source)) continue;
+    if (!enableTaskRecord && /task-record/.test(source)) continue;
     const text = assemble(readFileSync(join(TPL, 'runtime', source), 'utf8'), ASSEMBLY);
     writes += writeChanged(root, target, text);
   }
@@ -240,7 +243,9 @@ check('native workflow pack 完整复制且内容一致', nativeParity
 check('运行辅助资产默认只装只读件', runtimeWrites === 4
   && existsSync(join(A, 'scripts/automation-policy.mjs'))
   && existsSync(join(A, 'scripts/platform-observer.mjs'))
-  && !existsSync(join(A, 'scripts/merge-executor.mjs')));
+  && !existsSync(join(A, 'scripts/merge-executor.mjs'))
+  && !existsSync(join(A, 'scripts/task-record.mjs'))
+  && !existsSync(join(A, 'scripts/checks/task-record.test.mjs')));
 const verifyRun = spawnSync(process.execPath, ['.agents/skills/verify/scripts/run.mjs', 'doctor', '--cdp', 'http://127.0.0.1:1'], { cwd: A, encoding: 'utf8', timeout: 5000 });
 check('浏览器验证资产装配且无浏览器时失败关闭', verifyWrites === VERIFY_FILES.length
   && existsSync(join(A, '.agents/skills/verify/SKILL.md'))
@@ -322,9 +327,11 @@ const untouched = readFileSync(join(B, 'AGENTS.md'), 'utf8') === bespoke;
 check('存量自著文件未被静默覆盖(未批准不落盘)', untouched);
 check('合并草案已产出并附吸收/未吸收清单', existsSync(join(REPO, '.scratch/dogfood-merge-draft.md')) && existsSync(join(REPO, '.scratch/dogfood-merge-list.md')));
 const executorWrites = assembleRuntime(B, { enableExecutor: true });
-check('运行辅助资产显式开启执行器才落地', executorWrites === RUNTIME_FILES.length
+check('运行辅助资产显式开启执行器才落地', executorWrites === 6
   && existsSync(join(B, 'scripts/merge-executor.mjs'))
-  && existsSync(join(B, 'scripts/checks/merge-executor.test.mjs')));
+  && existsSync(join(B, 'scripts/checks/merge-executor.test.mjs'))
+  && !existsSync(join(B, 'scripts/task-record.mjs'))
+  && !existsSync(join(B, 'scripts/checks/task-record.test.mjs')));
 
 // ── C. 外部名自扫(装配产物) ─────────────────────────────────────────────
 const roots = readFileSync(join(REPO, 'scripts/external-names.txt'), 'utf8').split(/\r?\n/).map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean);
@@ -366,9 +373,78 @@ const actualChecks = Number(validatorOutput.match(/(\d+) checks, 0 failures, 0 f
 const configuredFloor = Number(readFileSync(join(E, 'scripts/validate.mjs'), 'utf8').match(/export const CHECK_FLOOR = (\d+);/)?.[1]);
 check('E:干净仓默认结构类门禁通过且达到登记基线', cleanValidator.status === 0 && cleanValidator.stdout.trim() === '' && validatorGate.status === 0 && configuredFloor === STRUCTURAL_FLOOR && actualChecks >= configuredFloor, `${validatorOutput}; floor=${configuredFloor}`);
 
+// ── F. 显式选择普通任务记录器,在独立目标仓执行受控清单。 ────────────
+const F = mkdtempSync(join(TEMP, 'dogfood-task-record-'));
+if (git(F, ['init', '-q']).status !== 0) throw new Error('F:临时目标仓初始化失败');
+writeFileSync(join(F, '.gitignore'), '.scratch/\n');
+const taskRecordWrites = assembleRuntime(F, { enableTaskRecord: true });
+check('F:任务记录器独立选择,不连带合并执行器', taskRecordWrites === 6
+  && existsSync(join(F, 'scripts/task-record.mjs'))
+  && existsSync(join(F, 'scripts/checks/task-record.test.mjs'))
+  && !existsSync(join(F, 'scripts/merge-executor.mjs')));
+if (git(F, ['add', '-A']).status !== 0 || git(F, ['-c', 'user.name=d', '-c', 'user.email=d@x', 'commit', '-q', '-m', 'task record fixture']).status !== 0) throw new Error('F:临时仓基线保存失败');
+const taskTests = spawnSync(process.execPath, ['--test', 'scripts/checks/task-record.test.mjs'], {
+  cwd: F, encoding: 'utf8', timeout: 720000,
+});
+mkdirSync(join(REPO, '.scratch'), { recursive: true });
+writeFileSync(join(REPO, '.scratch/dogfood-task-record-tests.log'), `${taskTests.stdout ?? ''}${taskTests.stderr ?? ''}`);
+check('F:目标仓任务记录器离线自测通过', taskTests.status === 0,
+  `exit=${taskTests.status}; error=${taskTests.error?.message ?? 'none'}; log=.scratch/dogfood-task-record-tests.log`);
+mkdirSync(join(F, '.scratch'), { recursive: true });
+writeFileSync(join(F, '.scratch/task-manifest.json'), JSON.stringify({
+  version: 1, id: 'assembly-smoke', goal: '验证装配后的本地命令与任务状态',
+  sourceRef: 'assembly-smoke', mode: 'explore', steps: [{
+    id: 'write', role: 'implementer', kind: 'implement', dependsOn: [], inputs: [],
+    outputs: ['result.txt'], writePaths: ['result.txt'],
+    requirements: [{ id: 'output', description: '写入可检查的结果文件' }],
+    command: { argv: [process.execPath, '-e', "require('node:fs').writeFileSync('result.txt', 'assembled\\n')"], timeoutMs: 5000, env: {} },
+  }],
+}));
+const runTask = (command, args = []) => {
+  const result = spawnSync(process.execPath, ['scripts/task-record.mjs', command,
+    '--root', F, ...(['list', 'inspect'].includes(command) ? ['--tasks', '.scratch'] : ['--task', '.scratch/task-record']), ...args], {
+    cwd: F, encoding: 'utf8', timeout: 15000,
+  });
+  check(`F:任务记录 CLI ${command} 成功`, result.status === 0,
+    result.status === 0 ? `exit=${result.status}` : `${result.stdout ?? ''}${result.stderr ?? ''}`.trim());
+  writeFileSync(join(REPO, `.scratch/dogfood-task-record-${command}.log`), `${result.stdout ?? ''}${result.stderr ?? ''}`);
+  return result;
+};
+const taskInit = runTask('init', ['--from', '.scratch/task-manifest.json']);
+if (taskInit.status === 0) {
+  const taskRun = runTask('run', ['--step', 'write']);
+  if (taskRun.status === 0) {
+    const taskStatus = runTask('status');
+    check('F:目标仓真实命令输出且任务完成', taskStatus.status === 0
+      && JSON.parse(taskStatus.stdout).done === true
+      && existsSync(join(F, 'result.txt'))
+      && readFileSync(join(F, 'result.txt'), 'utf8') === 'assembled\n');
+    const taskList = runTask('list');
+    check('F:目标仓任务汇总与单任务状态一致', taskList.status === 0
+      && JSON.stringify(JSON.parse(taskList.stdout)) === JSON.stringify({
+        tasks: [{ task: '.scratch/task-record', ...JSON.parse(taskStatus.stdout) }],
+      }));
+    const taskInspect = runTask('inspect');
+    check('F:目标仓 inspect 在任务完成时为空', taskInspect.status === 0
+      && JSON.stringify(JSON.parse(taskInspect.stdout)) === JSON.stringify({ tasks: [] }));
+    writeFileSync(join(F, 'result.txt'), 'changed after completion\n');
+    const staleInspect = runTask('inspect');
+    const staleTask = staleInspect.status === 0 ? JSON.parse(staleInspect.stdout).tasks[0] : null;
+    check('F:目标仓 inspect 返回失效任务和最后有效证据', staleInspect.status === 0
+      && staleTask?.task === '.scratch/task-record'
+      && staleTask.steps[0].status === 'stale'
+      && staleTask.diagnostics.lastValidEvidence.stepId === 'write'
+      && staleTask.diagnostics.lastValidEvidence.validNow === false
+      && staleTask.diagnostics.lastValidEvidence.outputs.some(file => file.path === 'result.txt')
+      && staleTask.diagnostics.failures.count === 0
+      && staleTask.diagnostics.unfinishedAttempts.length === 0);
+  }
+}
+check('F:显式任务记录装配复跑零写入', assembleRuntime(F, { enableTaskRecord: true }) === 0);
+
 const bad = RESULTS.filter((r) => !r.ok);
 console.log(`\n${RESULTS.length} 项核验,${bad.length} 项未过`);
-for (const root of [A, B, E]) {
+for (const root of [A, B, E, F]) {
   if (dirname(root) !== TEMP || realpathSync(root) !== root) throw new Error(`拒绝清理越界夹具: ${root}`);
   rmSync(root, { recursive: true, force: true });
 }

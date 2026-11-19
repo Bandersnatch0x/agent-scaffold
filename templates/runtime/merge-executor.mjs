@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { authorizationMac, parseAuthorizationTime, verifyAuthorization } from './automation-policy.mjs';
+import { assess, authorizationMac, parseAuthorizationTime, verifyAuthorization } from './automation-policy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OBSERVER = join(ROOT, 'scripts', 'platform-observer.mjs');
@@ -219,6 +219,12 @@ export function execute(input, options = {}) {
     return { ...prior, replayed: true };
   }
 
+  const admission = assess({ ...authorization, authorization: currentToken }, authPublicKey);
+  if (admission.state !== 'eligible' && admission.state !== 'complete') {
+    logEvent(log, `重验证准入未通过(${admission.state}: ${admission.reason}):不触平台也不写入`);
+    return finish(log, result(admission.state === 'invalid' ? 'invalid' : admission.state === 'unknown' ? 'unknown' : 'refused', admission.reason));
+  }
+
   // 叫停:操作者回看日志后置 STOP 即可阻止后续动作。叫停不落终态记录——撤除 STOP 后同一 pin 可重跑。
   if (existsSync(join(logDir, STOP_FILE))) {
     logEvent(log, `叫停信号存在(${STOP_FILE}):拒绝动作`);
@@ -235,6 +241,10 @@ export function execute(input, options = {}) {
   if (before.state === 'MERGED') {
     logEvent(log, '写入前平台已显示已合并:不发起写入');
     return finish(log, result('merged_by_other', 'already_merged_before_write'));
+  }
+  // complete 只允许对账或重放,不能充当新写入的准入许可。
+  if (admission.state === 'complete') {
+    return finish(log, result('unknown', 'authorization_snapshot_conflict'));
   }
   if (before.headSha !== pin.headSha || before.baseSha !== pin.baseSha) {
     logEvent(log, `pin 失配(headSha ${before.headSha === pin.headSha ? '=' : '≠'} pin, baseSha ${before.baseSha === pin.baseSha ? '=' : '≠'} pin):拒绝动作`);
@@ -309,6 +319,7 @@ const HELP = [
   '运行日志落在日志目录(默认 .agents/merge-runs,可用 MERGE_LOG_DIR 覆盖);STOP 会阻止下一步预检,控制面重验证负责撤销写入授权。',
   '授权回执用 AGENT_SCAFFOLD_AUTH_PUBLIC_KEY 验签;运行记录用 AGENT_SCAFFOLD_RECORD_SECRET 校验;缺任一项时绝不写入。',
   '写入前通过 AGENT_SCAFFOLD_AUTH_REVALIDATOR 重新确认当前租约与停止状态;没有重验证器时保持未知并拒绝写入。',
+  '申请新写入时,重验证器必须返回完整新签名回执,包括授权验收契约、逐项结果及60秒内完整快照;执行器复用全部准入检查。',
   '凭据来自宿主既有已认证 CLI(默认 gh,可用 PLATFORM_CLI 覆盖);本组件不建凭据存储、不持有令牌。',
 ].join('\n');
 

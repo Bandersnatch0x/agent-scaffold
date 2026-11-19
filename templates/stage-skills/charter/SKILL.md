@@ -25,6 +25,14 @@ The requirement is aligned, but its place in the existing system is not explicit
 7. Keep testing decisions and out of scope as separate sections.
 8. End with tickets that a fresh executor can take without another verbal translation.
 
+实现前在既有规格中固定验收契约：记录需求来源、版本及稳定的要求 ID；每项写明可观察的业务样例、不变量、反例和仍待确认的未知项。不适用的不变量或反例须标明原因。
+
+预期结果须来自已确认的需求、领域约束或独立参照，不能从待验实现反推。契约引用、内容摘要及要求清单供后续验收绑定；变更预期须回到原有裁决流程，不能由实现者随代码一起改成通过。
+
+引用拷问阶段的既有风险接受记录及其版本，说明本规格受哪些适用约束影响，不复制另一份裁决。风险尚未有效接受时返回原决策流程，只推进不依赖它的部分。
+
+涉及业务效果的要求写明指标、数据来源、目标、观察窗口、负责人和到期动作。实现前区分交付前必需验收项与交付后观察项，后者保留待观察状态和复核安排；不能为获得通过而临时把失败项改成观察项。
+
 **Criterion.** A person who did not join the discussion can name the layers to change, where to observe the result, and what is explicitly not done.
 
 ## When nobody is available
