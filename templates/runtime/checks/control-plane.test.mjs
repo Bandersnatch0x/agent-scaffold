@@ -813,8 +813,9 @@ for(const args of [['--attempt-id','a'],['--fence','1'],['--attempt-id','a','--f
  const t=setup();assert.equal(register(t).status,0);const output=runControl(t,['revalidate','--run-id',RUN,'--task-id',TASK,...args],{input:'{}'});assert.equal(output.status,2);assert.equal(output.json.reason,'usage');
 });
 test('修订二:观察期间租约到期不返回token',()=>{
- const t=setup({leaseMs:10000,platform:{expireLeaseOnView:[1]}});assert.equal(register(t).status,0);assert.equal(begin(t).status,0);assert.equal(registerEvidence(t).status,0);assert.equal(status(t).json.lease.expired,false);
- const output=mint(t);assert.equal(callsOf(t).filter((entry)=>entry.args[0]==='view').length,1);assert.equal(output.json.reason,'lease_expired');assert.notEqual(output.status,0);assert.equal(output.json.signature,undefined);
+ // 租约缩到 2.5 秒,伪平台的计时等待最多 2.65 秒,给观察器 10 秒超时预留 7.35 秒余量。
+ const t=setup({leaseMs:2500,platform:{expireLeaseOnView:[1]}});assert.equal(register(t).status,0);assert.equal(begin(t).status,0);assert.equal(registerEvidence(t).status,0);const before=status(t).json;assert.equal(before.lease.expired,false);
+ const output=mint(t);const views=callsOf(t).filter((entry)=>entry.args[0]==='view');assert.equal(views.length,1);assert.ok(Date.parse(views[0].at)<Date.parse(before.lease.expiresAt),'观察开始时租约仍须有效');assert.equal(output.json.reason,'lease_expired');assert.notEqual(output.status,0);assert.equal(output.json.signature,undefined);
 });
 fullChain('全链:第二轮观察跨租约到期仍然零意图零写入',()=>{
  const t=setup({leaseMs:10000,platform:{expireLeaseOnView:[4]}});assert.equal(register(t).status,0);assert.equal(begin(t).status,0);assert.equal(registerEvidence(t).status,0);const token=mint(t);assert.equal(token.status,0);
