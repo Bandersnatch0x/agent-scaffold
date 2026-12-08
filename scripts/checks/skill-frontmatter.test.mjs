@@ -101,9 +101,40 @@ test('skill-frontmatter:残留槽位与装配指引被报出', () => {
   assert.match(at(withGuide)[0].msg, /装配指引/);
 });
 
-test('skill-frontmatter:description 的引号成对时才剥,不成对按原文算', () => {
+test('skill-frontmatter:description 的有效双引号和plain字符串均通过', () => {
   const quoted = good.replace(/^description: .*$/m, 'description: "both ends quoted, still fine"');
   assert.deepEqual(at(quoted), []);
   const bare = good.replace(/^description: .*$/m, 'description: bare english without quotes is fine');
   assert.deepEqual(at(bare), []);
+});
+
+test('skill-frontmatter: 四类旧缺口带实际字段和行号拒绝，正向冒号及CRLF保持', () => {
+  const file = 'templates/stage-skills/sample-skill/SKILL.md';
+  for (const [value, loc] of [
+    ['description: broken: mapping', 3],
+    ['description: First.\ndescription: Again.', 4],
+    ['description: true', 3],
+    ['description: "Unclosed', 3],
+  ]) {
+    const found = at(good.replace(/^description:.*$/m, value), file);
+    assert.ok(found.some(item => item.file === file && item.field === 'description' && item.loc === loc), JSON.stringify(found));
+  }
+  for (const value of ['"Explain: a task."', "'Explain: a task.'"]) {
+    assert.deepEqual(at(good.replace(/^description:.*$/m, `description: ${value}`).replaceAll('\n', '\r\n'), file), []);
+  }
+});
+
+test('skill-frontmatter: setup可发现且只校验metadata，阶段正文规则不放宽', () => {
+  const file = 'skills/setup/SKILL.md';
+  const paths = [file, 'skills/setup/nested/SKILL.md', 'skills/other/SKILL.md', 'templates/stage-skills/sample-skill/SKILL.md'];
+  assert.deepEqual(check.discover({ files: re => paths.filter(path => re.test(path)) }), [file, paths[3]]);
+  assert.ok(config.scopes.includes('skills/setup/'));
+  const setup = '---\nname: setup\ndescription: Assemble a task.\ndisable-model-invocation: true\nargument-hint: "<task>"\n---\n## Common Start\nRead `{{template-source}}`.\n';
+  assert.deepEqual(at(setup, file), []);
+  for (const line of ['description: broken: mapping', 'description: false', 'description: "Unclosed', 'description: First.\ndescription: Again.']) {
+    assert.ok(at(setup.replace(/^description:.*$/m, line), file).some(item => item.file === file && item.field === 'description'));
+  }
+  const noSections = setup.replace('name: setup', 'name: sample-skill');
+  assert.ok(at(noSections).some(item => /正文缺少/.test(item.msg)));
+  assert.ok(at(setup.replace('true', '"true"'), file).some(item => item.field === 'disable-model-invocation'));
 });

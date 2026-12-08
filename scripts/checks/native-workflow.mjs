@@ -7,6 +7,7 @@
 // 现在改为「盘上文件 ↔ 矩阵条目」双向一致;防「悄悄收缩」只靠下面两个数量下限。
 
 import { STAMP_LINE, STAMP_VALUE } from './_support.mjs';
+import { parseSkillFrontmatter } from './skill-metadata.mjs';
 
 const ROOT_FILE = 'skills/workflow/SKILL.md';
 const CAPABILITY_FILE = 'skills/workflow/CAPABILITIES.json';
@@ -25,18 +26,6 @@ export const config = {
   nativeFloor: 29,      // skills/workflow 下的 SKILL.md 数(含入口)
   nonNativeFloor: 12,   // 矩阵里 implementation !== 'native' 的条目数
 };
-
-function frontmatter(text) {
-  const lines = String(text ?? '').split(/\r?\n/);
-  if (lines[0]?.trim() !== '---') return null;
-  const end = lines.findIndex((line, index) => index > 0 && line.trim() === '---');
-  return end < 0 ? null : lines.slice(1, end);
-}
-
-function field(block, name) {
-  const line = block.find((item) => item.startsWith(`${name}:`));
-  return line ? line.slice(name.length + 1).trim().replace(/^"(.*)"$/, '$1') : null;
-}
 
 function expectedName(file) {
   return file === ROOT_FILE ? 'agent-workflow' : file.split('/').at(-2);
@@ -75,14 +64,17 @@ export const checks = [
       // 盘上每一份 SKILL.md 都过形态判定——不依赖矩阵说了什么。
       for (const file of skillsOnDisk) {
         const text = ctx.lines(file).join('\n');
-        const block = frontmatter(text);
-        if (!block) {
+        const metadata = parseSkillFrontmatter(text);
+        if (!metadata.present) {
           out.push({ file, loc: 1, msg: 'Missing frontmatter.' });
           continue;
         }
-        const name = field(block, 'name');
-        if (name !== expectedName(file)) out.push({ file, loc: 1, msg: `Frontmatter name must be ${expectedName(file)}.` });
-        const description = field(block, 'description');
+        if (metadata.errors.length) {
+          out.push(...metadata.errors.map(error => ({ ...error, file })));
+          continue;
+        }
+        const { name, description } = metadata.fields;
+        if (name !== expectedName(file) || name.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) out.push({ file, loc: 1, msg: `Frontmatter name must be ${expectedName(file)} in lowercase kebab and no longer than 64 characters.` });
         if (!description || description.length > 1024 || CJK.test(description)) {
           out.push({ file, loc: 1, msg: 'Description must be English and no longer than 1024 characters.' });
         }
@@ -146,9 +138,8 @@ export const checks = [
         if (!Array.isArray(entry.evidence) || entry.evidence.some((item) => typeof item !== 'string' || !item.trim())) {
           out.push({ file: CAPABILITY_FILE, loc: 1, msg: `Capability evidence must be an array of non-empty paths for ${entry.id}.` });
         }
-        if (entry.runtime === 'passed' && (entry.discovery !== 'verified' || !['ready', 'not-applicable'].includes(entry.dependencies) || !Array.isArray(entry.evidence) || entry.evidence.length === 0)) {
-          out.push({ file: CAPABILITY_FILE, loc: 1, msg: `Capability ${entry.id} cannot be runtime passed without verified discovery, ready dependencies, and evidence.` });
-        }
+        if (entry.runtime !== 'not-run') out.push({ file: CAPABILITY_FILE, loc: 1, msg: `Capability ${entry.id} static inventory must use runtime not-run; it cannot be runtime passed or another observation.` });
+        if (Array.isArray(entry.evidence) && entry.evidence.length) out.push({ file: CAPABILITY_FILE, loc: 1, msg: `Capability ${entry.id} static inventory must use empty evidence; query task-record for runtime evidence.` });
         if (entry.implementation === 'native') nativeAssets.add(entry.asset);
       }
 

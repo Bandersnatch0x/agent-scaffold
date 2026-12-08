@@ -145,3 +145,38 @@ test('native-workflow-pack:host-dependent asset must exist when given', () => {
   });
   assert.match(messages(files), /asset does not exist: templates\/runtime\/nope\.mjs/);
 });
+
+
+test('native-workflow-pack: 元数据错误保留实际字段和行号，四类旧缺口均拒绝', () => {
+  const file = 'skills/workflow/how/SKILL.md';
+  for (const [replacement, loc] of [
+    ['description: broken: mapping', 3],
+    ['description: First.\ndescription: Second.', 4],
+    ['description: true', 3],
+    ['description: "Unclosed', 3],
+  ]) {
+    const files = validPack();
+    const text = files[file].replace(/^description:.*$/m, replacement);
+    const found = run({ ...files, [file]: text });
+    assert.ok(found.some(item => item.file === file && item.field === 'description' && item.loc === loc), JSON.stringify(found));
+  }
+});
+
+test('native-workflow-pack: 单双引号冒号及CRLF仍通过，metadata不放宽正文和印章', () => {
+  const file = 'skills/workflow/how/SKILL.md';
+  for (const value of ['"Explain: a task."', "'Explain: a task.'"]) {
+    const files = validPack();
+    const text = files[file].replace(/^description:.*$/m, `description: ${value}`).replaceAll('\n', '\r\n');
+    assert.deepEqual(run({ ...files, [file]: text }), []);
+  }
+  const files = validPack();
+  assert.match(messages({ ...files, [file]: files[file].replace('## Boundaries', '## Other') }), /Missing section: Boundaries/);
+});
+
+test('capability-evidence: static inventory cannot claim any runtime observation', () => {
+  for (const runtime of ['passed', 'failed', 'blocked', 'unknown']) {
+    const files = withMatrix(m => { m.capabilities[0] = {...m.capabilities[0], discovery:'verified', dependencies:'ready', runtime, evidence:['absent/evidence.txt']}; });
+    assert.match(messages(files), /static inventory.*not-run/i, runtime);
+  }
+  assert.match(messages(withMatrix(m => { m.capabilities[0].evidence = ['absent/evidence.txt']; })), /static inventory.*empty evidence/i);
+});

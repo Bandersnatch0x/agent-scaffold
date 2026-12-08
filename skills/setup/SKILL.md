@@ -12,7 +12,7 @@ Assemble agent assets from this repository into the current project. Each subcom
 | Command | Installs |
 | --- | --- |
 | `/setup agents` | Root agent rules, thin `CLAUDE.md`, workflow and tracker documents, the native workflow pack, and seven stage skills. No external workflow package is required. |
-| `/setup runtime` | Read-only authorization and platform-observer assets by default. The remote-writing merge executor and local-command task recorder each require their own explicit opt-in. |
+| `/setup runtime` | Read-only authorization and platform-observer assets by default. The trusted control plane, remote-writing merge executor, and local-command task recorder each require their own explicit opt-in. |
 | `/setup skill <name>` | One skill skeleton. |
 | `/setup verify` | Browser verification skill, case directory, and CDP driver. Evidence stays under `.scratch/verify/`. |
 | `/setup plugin <name>` | One plugin skeleton with manifests and a skill directory. |
@@ -42,6 +42,16 @@ Every subcommand follows this sequence.
 - An unstamped file follows the collision-draft path.
 - `CLAUDE.md` containing only `@AGENTS.md` is a thin-reference exception. Substantive content still requires its own diff.
 
+## Skill metadata
+
+Use only `name`, `description`, `disable-model-invocation`, and `argument-hint` in skill frontmatter. Keep fields at column zero between `---` lines. Use LF or CRLF and one scalar per line. Do not use duplicate or unknown keys, tabs, nested values, collections, anchors, tags, or block scalars.
+
+Require non-empty strings for `name` and `description`. An optional `argument-hint` must also be a non-empty string. Keep `name` in lowercase kebab format within 64 characters and `description` in English within 1024 characters. An optional `disable-model-invocation` must be the unquoted lowercase boolean `true` or `false`.
+
+Use plain, single-quoted, or double-quoted strings. Quote ambiguous colons, boolean-like text, numbers, and dates when they are strings. Escape a single quote by doubling it. Use only JSON-compatible escapes inside double quotes. Reject empty values, bad quotes, and decoded control characters.
+
+After filling slots and source stamps, validate each assembled skill with the source repository's `scripts/checks/skill-metadata.mjs` parser. Require present frontmatter and no errors. This check does not prove host discovery or grant additional write approval. Report host discovery separately as verified, blocked, unknown, or not-run from actual evidence.
+
 ## /setup agents
 
 1. Read `templates/agents/SLOTS.md` for files, destinations, parameters, slots, optional sections, and stamp rules.
@@ -63,11 +73,11 @@ Runtime assets are a separate family. They are not implicit in `/setup agents`.
 
 1. Read `templates/runtime/SLOTS.md`.
 2. Require the base agent assets and target gate to be ready.
-3. Install `automation-policy.mjs` and `platform-observer.mjs` by default. Install `merge-executor.mjs` and `task-record.mjs` only when each asset is explicitly selected. Selecting one never selects the other; neither a default nor a bulk selection enables them.
+3. Install `automation-policy.mjs` and `platform-observer.mjs` by default. Install `control-plane.mjs` only when it is explicitly selected as the trusted signing component; selecting it never selects the merge executor. Install `merge-executor.mjs` and `task-record.mjs` only when each asset is explicitly selected. Selecting one never selects another; neither a default nor a bulk selection enables them.
 4. Copy runtime sources to `scripts/` and tests to `scripts/checks/`. Apply the existing stamp and collision rules.
-5. For the executor, require a control-plane signing key, `AGENT_SCAFFOLD_AUTH_PUBLIC_KEY`, `AGENT_SCAFFOLD_RECORD_SECRET`, and `AGENT_SCAFFOLD_AUTH_REVALIDATOR`. Without them, install only read-only assets and report the executor as unavailable.
+5. For the control plane alone, require an existing outside-repository control home (`AGENT_SCAFFOLD_CONTROL_HOME`), an outside-repository signing-key file (`AGENT_SCAFFOLD_CONTROL_SIGNING_KEY`), and the trusted control account. It does not require executor credentials. For the executor, separately require `AGENT_SCAFFOLD_AUTH_PUBLIC_KEY`, `AGENT_SCAFFOLD_RECORD_SECRET`, and `AGENT_SCAFFOLD_AUTH_REVALIDATOR`; the executor does not read the signing private key. Missing prerequisites make only the selected asset unavailable. Never generate production keys or set ACLs. The control plane, observer, policy and revalidator scripts must come from a verified trusted version and be protected against worker writes. The trusted account must not execute worker-writable scripts. Control-account and worker-account separation is the trust premise; same-account operation is mistake prevention only, not a cross-identity security boundary. Do not treat same-account file modes as isolation; on Windows mode and chmod do not implement owner/group/others ACLs. An `open('wx')` lock is creation-time exclusion, not an OS-enforced lease or a cross-account boundary; the lease is logical state under the trusted account.
 6. The task recorder writes local records and can run manifest-declared commands. It requires no merge credentials. Installation does not execute those commands or grant merge or deployment authority. Records must stay in an ignored directory inside the target repository. Explain that write-path checks happen after execution, imported reports are not independent verification, and command logs may retain sensitive output.
-7. Run only offline runtime tests in the project gate. Never run the observer, merge executor, or project task manifest commands as part of the offline gate. When the task recorder is selected, run its installed `scripts/checks/task-record.test.mjs` and an `init` / `run` / `status` smoke in a disposable Git repository using the installed CLI. Check the declared output and `status.done`; retain the command output as evidence.
+7. Run only offline runtime tests in the project gate. Never run the observer, control plane, merge executor, or project task manifest commands as part of the offline gate. Run the installed control-plane test only in disposable Git repositories with a temporary control home and generated test keys; it must not contact the network or a real forge. When the executor was not selected, report only its full-chain integration cases as skipped/not-run; all control-plane cases must run. When both assets are selected, all full-chain cases must run. When the task recorder is selected, run its installed `scripts/checks/task-record.test.mjs` and an `init` / `run` / `status` smoke in a disposable Git repository using the installed CLI. Check the declared output and `status.done`; retain the command output as evidence.
 8. Report each asset as installed, current, pending approval, or stopped on drift. Report host discovery, credentials, network, and persistent runtime separately.
 
 ## /setup skill <name>
