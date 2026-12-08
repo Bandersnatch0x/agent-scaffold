@@ -6,6 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 
 // 自测夹具建在系统 Temp 下,进程退出时统一清理——否则每跑一次自测就留一批目录,
@@ -141,6 +142,29 @@ test('自测调度:自测未全过即故障,全过则零故障', () => {
   const goodRun = runSelfTests(good);
   assert.deepEqual(goodRun, { ran: 1, faults: [] });
 });
+
+for (const reporter of ['spec', 'tap']) {
+  test(`自测调度:${reporter} 报告器的失败摘要保留前五个用例名`, () => {
+    const dir = fixture({
+      'x.test.mjs': "import { test } from 'node:test';\n" + Array.from({ length: 6 }, (_, i) =>
+        `test('reporter-case-${i + 1}', () => { throw new Error('boom'); });\n`).join(''),
+    });
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e',
+      `import { runSelfTests } from ${JSON.stringify(new URL('../validate.mjs', import.meta.url).href)};
+       console.log(JSON.stringify(runSelfTests(process.argv[1])));`, dir], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_OPTIONS: `--test-reporter=${reporter}` },
+    });
+    assert.equal(r.status, 0, r.stderr || r.error?.message);
+    const result = JSON.parse(r.stdout);
+    assert.equal(result.ran, 1);
+    assert.equal(result.faults.length, 1);
+    assert.doesNotMatch(result.faults[0], /无失败用例行/);
+    assert.deepEqual(result.faults[0].match(/reporter-case-\d+/g),
+      ['reporter-case-1', 'reporter-case-2', 'reporter-case-3', 'reporter-case-4', 'reporter-case-5']);
+    assert.match(result.faults[0], reporter === 'spec' ? /✖ reporter-case-1/ : /not ok 1 - reporter-case-1/);
+  });
+}
 
 test('自测调度:判定件目录不存在即故障', () => {
   const root = mkdtempSync(join(tmpdir(), 'validator-dispatch-'));
