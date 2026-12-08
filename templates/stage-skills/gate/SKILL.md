@@ -41,7 +41,11 @@ Answer one question: what evidence proves this is correct? This stage produces a
 
 ## When nobody is available
 
-Run both axes in one context, keep reports separate, and mark the result as single-context rather than independent.
+先按固定契约及仓库规则确认独立要求；要求来源不明时记 unknown、报告级 blocked，不默认无需独立。要求独立时，审查者缺席、派发在开始前失败或仅有作者自审，对应独立要求记 not-run、报告级 blocked；保留已有发现，单上下文报告标为 single-context。审查已开始但结果或可信身份不可确认时，对应要求记 unknown、报告级 blocked。已确认的作者自审若冒称独立，该独立性断言记 failed。
+
+两轴分别绑定同一任务、仓库、比较范围、精确 base/head、未提交对象的逐文件摘要、契约引用与版本及完整要求集合。分别记录实际上下文、作者与审查者关系、可信身份来源及限制；上下文独立、模型不同、供应商不同、可信身份不同不可相互替代。原作者不在线本身不阻止身份、对象及契约已固定的非作者审查。对象或契约变化后重判受影响证据，无法划清影响时记 unknown，不沿用旧通过结论。
+
+固定契约及仓库规则均不要求独立时，可在当前上下文完成相应检查或只读说明，保留发现并标为 single-context，不新增必经审查轮次或模型面板，也不宣称独立。
 
 ## Boundaries
 
