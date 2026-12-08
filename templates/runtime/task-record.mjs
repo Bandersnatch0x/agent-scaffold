@@ -70,6 +70,42 @@ function fileState(ctx, relative, record = false) {
   const content = fs.readFileSync(absolute);
   return { path: relative, bytes: content.length, digest: hash(content) };
 }
+const CAPABILITY_STATES = ['failed', 'unknown', 'blocked', 'not-run', 'passed'];
+const sha256Text = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+function exactKeys(value, keys, label) {
+  requireThat(value && typeof value === 'object' && !Array.isArray(value) && same(Object.keys(value).sort(), [...keys].sort()), `${label} 字段无效`);
+}
+function validateScope(host, target) {
+  exactKeys(host, ['id', 'version'], 'host');
+  exactKeys(target, ['id', 'revision'], 'target');
+  requireThat([host.id, host.version, target.id, target.revision].every(text), 'host 与 target 必须非空');
+}
+function validateCapability(ctx, step) {
+  const c = step.capability;
+  exactKeys(c, ['id', 'host', 'target', 'recipe', 'observation'], 'capability');
+  validateScope(c.host, c.target);
+  requireThat(text(c.id) && ['verify', 'investigate'].includes(step.kind), '能力绑定只允许 verify 或 investigate');
+  requireThat(step.inputs.includes(c.recipe) && step.outputs.includes(c.observation), 'recipe 必须属于 inputs，observation 必须属于 outputs');
+  requireThat(!step.command || step.command.argv.includes(c.recipe), 'command.argv 必须包含 recipe');
+  checkedPath(ctx, c.recipe); checkedPath(ctx, c.observation);
+}
+function validateExpected(value) {
+  exactKeys(value, ['version', 'capabilityId', 'sourceRef', 'sourceDigest', 'host', 'target', 'recipeDigest'], 'expected');
+  validateScope(value.host, value.target);
+  requireThat(value.version === 1 && text(value.capabilityId) && text(value.sourceRef) && sha256Text(value.sourceDigest) && sha256Text(value.recipeDigest), 'expected 内容无效');
+  return value;
+}
+function readObservation(ctx, step, attemptId) {
+  const observation = readJson(checkedPath(ctx, step.capability.observation));
+  exactKeys(observation, ['version', 'attemptId', 'capabilityId', 'host', 'target', 'checks'], 'observation');
+  validateScope(observation.host, observation.target);
+  requireThat(observation.version === 1 && observation.attemptId === attemptId && observation.capabilityId === step.capability.id
+    && same(observation.host, step.capability.host) && same(observation.target, step.capability.target), '观测与本次 attempt 或能力作用域不匹配');
+  const report = { outcome: observation.checks?.every(check => check.status === 'passed') ? 'passed' : 'failed', checks: observation.checks };
+  const evidence = validateReport(ctx, step, report, true);
+  return { report, evidence: [fileState(ctx, step.capability.observation), ...evidence] };
+}
+
 function validateManifest(ctx, manifest) {
   requireThat(manifest?.version === 1 && ['explore', 'workflow'].includes(manifest.mode), '清单 version 或 mode 无效');
   for (const key of ['id', 'goal', 'sourceRef']) requireThat(text(manifest[key]), `清单缺少 ${key}`);
@@ -95,6 +131,7 @@ function validateManifest(ctx, manifest) {
       requireThat(Number.isSafeInteger(command.timeoutMs) && command.timeoutMs > 0 && command.timeoutMs <= 2147483647, 'command.timeoutMs 无效');
       requireThat(command.env && typeof command.env === 'object' && !Array.isArray(command.env) && Object.entries(command.env).every(([key, value]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && typeof value === 'string' && !value.includes('\0')), 'command.env 无效');
     }
+    if (step.capability !== undefined) validateCapability(ctx, step);
     previous.add(step.id);
   }
   return manifest;
@@ -197,6 +234,7 @@ function start(ctx, stepId, source) {
     requireThat(index >= 0, '未知步骤');
     const step = ctx.manifest.steps[index];
     requireThat(source === 'command' ? Boolean(step.command) : !step.command, 'run 只执行声明命令，start 只用于无 command 步骤');
+    if (source === 'command' && step.capability) requireThat(!exists(checkedPath(ctx, step.capability.observation)), 'observation 已存在，确认旧执行已停止后清理或选择新路径');
     const state = derive(ctx, attempts);
     requireThat(state.steps.slice(0, index).every(step => step.status === 'passed'), '所有前序必须当前有效');
     const before = snapshot(ctx);
@@ -221,10 +259,11 @@ function start(ctx, stepId, source) {
       }),
       previousFailure: previousFailure ? { attemptId: previousFailure.id, outcome: previousFailure.finished.outcome, reasons: previousFailure.finished.reasons } : null,
       outputs: step.outputs, writePaths: step.writePaths, requirements: step.requirements,
+      ...(step.capability ? { capability: step.capability } : {}),
     };
     const packetDigest = digest(body);
     const packet = { ...body, packetDigest };
-    const started = { attemptId, stepId, source, packetDigest, manifestDigest: digest(ctx.manifest), runtime: runtime(), environmentDigest: environmentDigest(), environmentExcludedKeys, command: step.command ?? null, dependencies, previousAttemptId: index ? state.steps[index - 1].attemptId : null, inputs, before, createdAt: new Date().toISOString() };
+    const started = { attemptId, stepId, source, ...(step.capability ? { capability: step.capability } : {}), packetDigest, manifestDigest: digest(ctx.manifest), runtime: runtime(), environmentDigest: environmentDigest(), environmentExcludedKeys, command: step.command ?? null, dependencies, previousAttemptId: index ? state.steps[index - 1].attemptId : null, inputs, before, createdAt: new Date().toISOString() };
     const folder = checkedPath(ctx, `${ctx.task}/attempts/${attemptId}`, { directory: true, record: true });
     fs.mkdirSync(folder, { recursive: true });
     writeOnce(path.join(folder, 'started.json'), started);
@@ -239,12 +278,13 @@ function attemptFor(ctx, id) {
   requireThat(!attempt.finished, 'attempt 已闭合，不覆盖既有结果');
   return { attempts, attempt, step: ctx.manifest.steps.find(step => step.id === attempt.started.stepId) };
 }
-function validateReport(ctx, step, report) {
+function validateReport(ctx, step, report, observation = false) {
   requireThat(report && ['passed', 'failed'].includes(report.outcome) && Array.isArray(report.checks), '完成报告无效');
   requireThat(report.checks.length === step.requirements.length && new Set(report.checks.map(check => check.id)).size === report.checks.length, 'checks 必须恰好覆盖 requirements');
   const evidence = new Map();
   for (const check of report.checks) {
-    requireThat(step.requirements.some(item => item.id === check.id) && ['passed', 'failed', 'unknown', 'not-run'].includes(check.status) && Array.isArray(check.evidence), 'check 无效或未知');
+    if (observation) exactKeys(check, ['id', 'status', 'evidence'], 'check');
+    requireThat(step.requirements.some(item => item.id === check.id) && (observation ? CAPABILITY_STATES : ['passed', 'failed', 'unknown', 'not-run']).includes(check.status) && Array.isArray(check.evidence), 'check 无效或未知');
     requireThat(check.status !== 'passed' || check.evidence.length > 0, 'passed check 必须提供证据');
     for (const name of check.evidence) {
       const file = fileState(ctx, name);
@@ -290,20 +330,167 @@ function publishFinish(ctx, attemptId, report, commandEvidence = null) {
     return finished;
   });
 }
+const windowsMonitorSource = String.raw`'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const [reportPath, token] = process.argv.slice(2);
+if (process.platform !== 'win32' || !path.isAbsolute(reportPath) || !/^[a-f0-9]{32}$/.test(token || '')) process.exit(2);
+const folder = path.dirname(reportPath);
+const eventFd = fs.openSync(path.join(folder, 'monitor-events.jsonl'), 'wx');
+const moment = () => ({ utc: new Date().toISOString(), monotonicNs: process.hrtime.bigint().toString() });
+const mark = (stage, detail = {}) => fs.writeSync(eventFd, JSON.stringify({ ...moment(), stage, token, pid: process.pid, ppid: process.ppid, detail }) + '\n');
+const shape = file => {
+  const data = fs.readFileSync(file);
+  return { path: path.basename(file), bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+};
+let child = null;
+let config = null;
+let timer = null;
+let settleTimer = null;
+let ownerLost = false;
+let rootClosed = false;
+let finished = false;
+let reason = null;
+let executionError = null;
+let rootIdentity = null;
+let taskkill = null;
+let exitCode = null;
+let signal = null;
+function finish() {
+  if (finished) return;
+  finished = true;
+  clearTimeout(timer);
+  clearTimeout(settleTimer);
+  mark('finish', { rootClosed, reason });
+  const row = { version: 1, mechanism: 'node-monitor-taskkill', token, monitor: { pid: process.pid, ppid: process.ppid }, rootIdentity, exitCode, signal, error: executionError, timedOut: reason === 'timeout', ownerLost, cancellationReason: reason, taskkill, rootClosed, descendantsVerified: false, reconcile: reason !== null || ownerLost || !rootClosed, recordedAt: new Date().toISOString() };
+  const fd = fs.openSync(reportPath, 'wx');
+  try { fs.writeFileSync(fd, JSON.stringify(row)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  fs.closeSync(eventFd);
+  child?.unref();
+  process.stdin.destroy();
+}
+function cancel(cause) {
+  if (finished || reason) return;
+  reason = cause;
+  clearTimeout(timer);
+  mark('cancel-requested', { cause, targetPid: child?.pid ?? null });
+  if (!child?.pid || rootClosed || child.exitCode !== null || child.signalCode !== null) { finish(); return; }
+  const stdoutPath = path.join(folder, 'taskkill.stdout.bin');
+  const stderrPath = path.join(folder, 'taskkill.stderr.bin');
+  const stdoutFd = fs.openSync(stdoutPath, 'wx');
+  const stderrFd = fs.openSync(stderrPath, 'wx');
+  const argv = [config.taskkillPath, '/PID', String(child.pid), '/T', '/F'];
+  const before = moment();
+  mark('taskkill-before', { argv, targetIdentity: rootIdentity });
+  let result;
+  try {
+    result = spawnSync(argv[0], argv.slice(1), { shell: false, windowsHide: true, stdio: ['ignore', stdoutFd, stderrFd], timeout: 15000 });
+  } finally { fs.closeSync(stdoutFd); fs.closeSync(stderrFd); }
+  taskkill = { argv, targetIdentity: rootIdentity, before, after: moment(), pid: result.pid ?? null, exitCode: result.status, signal: result.signal, error: result.error ? { code: result.error.code ?? null, message: result.error.message } : null, stdout: shape(stdoutPath), stderr: shape(stderrPath), synchronousStartupHardDeadline: false };
+  mark('taskkill-after', taskkill);
+  settleTimer = setTimeout(finish, 10000);
+}
+function launch(value) {
+  if (config || finished || ownerLost) return;
+  const keys = ['token', 'argv', 'cwd', 'timeoutMs', 'taskkillPath'];
+  if (!value || Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key)) || value.token !== token || !Array.isArray(value.argv) || !value.argv.length || !value.argv.every(x => typeof x === 'string' && !x.includes('\0')) || !path.isAbsolute(value.cwd) || !Number.isSafeInteger(value.timeoutMs) || value.timeoutMs < 1 || value.timeoutMs > 2147483647 || !path.isAbsolute(value.taskkillPath)) throw new Error('监护配置无效');
+  config = value;
+  timer = setTimeout(() => cancel('timeout'), config.timeoutMs);
+  const before = moment();
+  mark('spawn-before', { argv: config.argv, cwd: config.cwd, timeoutMs: config.timeoutMs });
+  try { child = spawn(config.argv[0], config.argv.slice(1), { cwd: config.cwd, env: process.env, shell: false, windowsHide: true, stdio: ['ignore', 1, 2] }); }
+  catch (error) { executionError = { code: error.code ?? null, message: error.message }; rootClosed = true; finish(); return; }
+  rootIdentity = child.pid ? { pid: child.pid, ppid: process.pid, argv: config.argv, token, origin: 'this-monitor-spawn-only', spawnBefore: before, spawnReturned: moment() } : null;
+  mark('spawn-return', rootIdentity);
+  child.on('error', error => { executionError = { code: error.code ?? null, message: error.message }; });
+  child.on('close', (code, sig) => { if (finished) return; rootClosed = true; exitCode = code; signal = sig; mark('root-close', { exitCode, signal }); finish(); });
+}
+let input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => {
+  if (finished) return;
+  input += chunk;
+  if (Buffer.byteLength(input) > 1024 * 1024) { executionError = { code: null, message: '监护配置过大' }; cancel('protocol-error'); return; }
+  if (!input.includes('\n')) return;
+  try { const line = input.slice(0, input.indexOf('\n')); input = ''; launch(JSON.parse(line)); }
+  catch (error) { executionError = { code: error.code ?? null, message: error.message }; cancel('protocol-error'); }
+});
+process.stdin.on('end', () => { if (finished) return; ownerLost = true; mark('owner-eof'); cancel('owner-lost'); });
+process.stdin.on('error', error => { if (finished) return; ownerLost = true; executionError = { code: error.code ?? null, message: error.message }; mark('owner-pipe-error'); cancel('owner-lost'); });
+mark('monitor-ready');
+process.stdin.resume();
+`;
+function runWindowsCommand(command, cwd, env, fds, reportPath, scriptPath) {
+  fs.writeFileSync(scriptPath, windowsMonitorSource, { flag: 'wx' });
+  const token = randomUUID().replaceAll('-', '');
+  const taskkillPath = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'taskkill.exe');
+  return new Promise(resolve => {
+    let child;
+    let timer;
+    let settled = false;
+    const unknown = message => ({ exitCode: null, signal: null, error: { code: null, message }, timedOut: false, reconcile: true });
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child?.stdin?.destroy();
+      child?.unref();
+      resolve(result);
+    };
+    try {
+      child = spawn(process.execPath, [scriptPath, reportPath, token], { cwd, env, shell: false, windowsHide: true, detached: true, stdio: ['pipe', ...fds] });
+    } catch (error) { finish(unknown(`独立监护启动错误: ${error.message}`)); return; }
+    child.stdin.on('error', error => { if (!settled) finish(unknown(`独立监护管道错误: ${error.message}`)); });
+    child.on('error', error => finish(unknown(`独立监护错误: ${error.message}`)));
+    child.on('close', () => {
+      if (settled) return;
+      try {
+        const report = readJson(reportPath);
+        requireThat(report.version === 1 && report.mechanism === 'node-monitor-taskkill' && report.token === token && report.monitor?.pid === child.pid && report.monitor?.ppid === process.pid && typeof report.reconcile === 'boolean' && report.descendantsVerified === false, '监护报告绑定不一致');
+        requireThat(report.exitCode === null || Number.isInteger(report.exitCode), '监护退出码无效');
+        requireThat([null, 'timeout', 'owner-lost', 'protocol-error'].includes(report.cancellationReason) && report.reconcile === (report.cancellationReason !== null || report.ownerLost || !report.rootClosed) && report.timedOut === (report.cancellationReason === 'timeout'), '监护结算语义不一致');
+        requireThat(report.reconcile || (report.rootClosed && !report.taskkill && !report.ownerLost), '取消异常不得按正常结果结算');
+        requireThat(typeof report.timedOut === 'boolean' && typeof report.ownerLost === 'boolean' && typeof report.rootClosed === 'boolean', '监护状态无效');
+        if (report.rootIdentity) requireThat(Number.isSafeInteger(report.rootIdentity.pid) && report.rootIdentity.pid > 0 && report.rootIdentity.ppid === child.pid && report.rootIdentity.token === token && report.rootIdentity.origin === 'this-monitor-spawn-only' && same(report.rootIdentity.argv, command.argv), '命令归属不一致');
+        if (report.taskkill) {
+          requireThat(report.rootIdentity && same(report.taskkill.argv, [taskkillPath, '/PID', String(report.rootIdentity.pid), '/T', '/F']) && same(report.taskkill.targetIdentity, report.rootIdentity), '取消目标不一致');
+          for (const name of ['stdout', 'stderr']) {
+            const info = report.taskkill[name];
+            const expected = `taskkill.${name}.bin`;
+            requireThat(info?.path === expected, '取消日志路径无效');
+            const data = fs.readFileSync(path.join(path.dirname(reportPath), expected));
+            requireThat(info.bytes === data.length && info.sha256 === hash(data), '取消日志摘要不一致');
+          }
+        }
+        finish({ exitCode: report.exitCode, signal: report.signal, error: report.error, timedOut: report.timedOut, reconcile: report.reconcile, cancellation: report });
+      } catch (error) { finish(unknown(`监护结果须对账: ${error.message}`)); }
+    });
+    timer = setTimeout(() => finish({ ...unknown('监护未在观察预算内结算，已关闭 owner 管道，停止状态须对账'), timedOut: true }), Math.min(command.timeoutMs + 30000, 2147483647));
+    child.stdin.write(JSON.stringify({ token, argv: command.argv, cwd, timeoutMs: command.timeoutMs, taskkillPath }) + '\n');
+  });
+}
+
 async function run(ctx, stepId) {
   const { attemptId } = start(ctx, stepId, 'command');
-  const command = ctx.manifest.steps.find(step => step.id === stepId).command;
+  const step = ctx.manifest.steps.find(step => step.id === stepId);
+  const command = step.command;
   const logPaths = ['stdout.log', 'stderr.log'].map(name => `${ctx.task}/attempts/${attemptId}/${name}`);
   const fds = [];
   let result;
   const began = Date.now();
   try {
     for (const name of logPaths) fds.push(fs.openSync(checkedPath(ctx, name, { record: true }), 'wx'));
+    if (process.platform === 'win32') {
+      const folder = checkedPath(ctx, `${ctx.task}/attempts/${attemptId}`, { record: true, directory: true });
+      result = await runWindowsCommand(command, ctx.root, { ...process.env, ...command.env, ...(step.capability ? { TASK_RECORD_ATTEMPT_ID: attemptId } : {}) }, fds, path.join(folder, 'cancellation.json'), path.join(folder, 'monitor.cjs'));
+    } else {
     result = await new Promise(resolve => {
       let timedOut = false;
       let executionError = null;
       let child;
-      try { child = spawn(command.argv[0], command.argv.slice(1), { cwd: ctx.root, env: { ...process.env, ...command.env }, shell: false, windowsHide: true, stdio: ['ignore', ...fds] }); }
+      try { child = spawn(command.argv[0], command.argv.slice(1), { cwd: ctx.root, env: { ...process.env, ...command.env, ...(step.capability ? { TASK_RECORD_ATTEMPT_ID: attemptId } : {}) }, shell: false, windowsHide: true, stdio: ['ignore', ...fds] }); }
       catch (error) { resolve({ exitCode: null, signal: null, error: { code: error.code ?? null, message: error.message }, timedOut: false }); return; }
       const timer = setTimeout(() => {
         timedOut = true;
@@ -314,15 +501,28 @@ async function run(ctx, stepId) {
       child.on('error', error => { executionError = { code: error.code ?? null, message: error.message }; });
       child.on('close', (exitCode, signal) => { clearTimeout(timer); resolve({ exitCode, signal, error: executionError, timedOut }); });
     });
+    }
   } finally { for (const fd of fds) fs.closeSync(fd); }
   const logs = logPaths.map(name => fileState(ctx, name, true));
   const execution = { attemptId, command, runtime: runtime(), environmentDigest: environmentDigest(), environmentExcludedKeys, ...result, durationMs: Date.now() - began, logs };
   withLock(ctx, () => writeOnce(checkedPath(ctx, `${ctx.task}/attempts/${attemptId}/execution.json`, { record: true }), execution));
-  if (result.timedOut) return { attemptId, outcome: 'unknown', reconcile: true, execution };
+  if (result.timedOut || result.reconcile) return { attemptId, outcome: 'unknown', reconcile: true, execution };
   const passed = result.exitCode === 0 && !result.signal && !result.error && logs.every(file => !file.missing);
-  const report = { outcome: passed ? 'passed' : 'failed', checks: ctx.manifest.steps.find(step => step.id === stepId).requirements.map(item => ({ id: item.id, status: passed ? 'passed' : 'failed', evidence: logPaths })) };
+  let report = { outcome: passed ? 'passed' : 'failed', checks: step.requirements.map(item => ({ id: item.id, status: passed ? 'passed' : 'failed', evidence: logPaths })) };
+  let observedEvidence = [];
+  if (step.capability) {
+    try {
+      const observed = readObservation(ctx, step, attemptId);
+      report = { ...observed.report, outcome: passed ? observed.report.outcome : 'failed' };
+      observedEvidence = observed.evidence;
+    } catch (error) {
+      report = { outcome: 'failed', checks: step.requirements.map(item => ({ id: item.id, status: 'unknown', evidence: [] })), observationError: error.message };
+      const observation = fileState(ctx, step.capability.observation);
+      if (!observation.missing) observedEvidence = [observation];
+    }
+  }
   ctx.manifest = validateManifest(ctx, readJson(checkedPath(ctx, `${ctx.task}/manifest.json`, { record: true })));
-  return { ...publishFinish(ctx, attemptId, report, [...logs, fileState(ctx, `${ctx.task}/attempts/${attemptId}/execution.json`, true)]), execution };
+  return { ...publishFinish(ctx, attemptId, report, [...logs, fileState(ctx, `${ctx.task}/attempts/${attemptId}/execution.json`, true), ...observedEvidence]), execution };
 }
 function receipt(ctx, id, input) {
   return withLock(ctx, () => {
@@ -361,6 +561,76 @@ function readStatusDetailed(ctx) {
 function readStatus(ctx) {
   return readStatusDetailed(ctx).status;
 }
+function capabilityReadMark(ctx) {
+  const base = `${ctx.task}/attempts`;
+  const directory = checkedPath(ctx, base, { record: true, directory: true });
+  const ids = exists(directory) ? fs.readdirSync(directory).sort() : [];
+  const names = [`${ctx.task}/manifest.json`, `${ctx.task}/lock`, ...ids.flatMap(id => ['started.json', 'packet.json', 'finished.json', 'execution.json', 'receipt.json', 'receipt.raw', 'stdout.log', 'stderr.log'].map(name => `${base}/${id}/${name}`))];
+  return digest({ ids, files: names.map(name => fileState(ctx, name, true)) });
+}
+function capabilityView(ctx, stepId, expected, detail) {
+  const step = ctx.manifest?.steps.find(item => item.id === stepId);
+  const attempt = detail.attempts?.filter(item => item.started.stepId === stepId).at(-1);
+  const { started, finished, execution } = attempt ?? {};
+  const binding = started?.capability ?? null;
+  const view = {
+    runtime: 'unknown', reasons: [], task: ctx.task, stepId, capabilityId: binding?.id ?? step?.capability?.id ?? null,
+    attemptId: attempt?.id ?? null, source: started?.source ?? null, binding,
+    createdAt: started?.createdAt ?? null, finishedAt: finished?.finishedAt ?? null,
+    sourceRef: attempt?.packet.sourceRef ?? null, sourceDigest: finished?.after.digest ?? null,
+    recipeDigest: started?.inputs.find(file => file.path === binding?.recipe)?.digest ?? null,
+    evidence: finished?.evidence ?? [], checks: [],
+  };
+  const result = (state, reason) => ({ ...view, runtime: state, reasons: reason ? [reason] : [] });
+  if (detail.status.reconcile) return result('unknown', detail.status.next.reason);
+  if (!attempt) return result('not-run', '尚无 attempt');
+  const state = detail.status.steps.find(item => item.id === stepId);
+  if (state?.status === 'stale') return result('unknown', '当前内容、输入、输出或证据已失效');
+  if (!binding || !step?.capability || started.source !== 'command' || finished?.outcome === 'abandoned') return result('blocked', '缺少命令能力绑定、仅为 imported/local-reference 或已放弃');
+  if (!finished) return result('unknown', 'attempt 未闭合');
+  if (started.manifestDigest !== digest(ctx.manifest) || !same(started.runtime, runtime()) || started.environmentDigest !== environmentDigest()
+    || !same(binding, step.capability)) return result('unknown', '清单、运行环境或能力绑定已变化');
+  const changed = currentFilesMatch(ctx, [...started.inputs, ...finished.outputs, ...finished.evidence]);
+  if (changed.length || snapshot(ctx).digest !== finished.after.digest) return result('unknown', '当前内容、输入、输出或证据已失效');
+  if (!same({ version: 1, capabilityId: binding.id, sourceRef: view.sourceRef, sourceDigest: view.sourceDigest, host: binding.host, target: binding.target, recipeDigest: view.recipeDigest }, expected)) return result('blocked', '能力请求作用域不匹配');
+  const base = `${ctx.task}/attempts/${attempt.id}`;
+  const required = [`${base}/stdout.log`, `${base}/stderr.log`, `${base}/execution.json`];
+  if (!execution || execution.attemptId !== attempt.id || !same(execution.command, started.command) || !same(execution.runtime, started.runtime)
+    || execution.environmentDigest !== started.environmentDigest || required.some(name => !finished.evidence.some(file => file.path === name && sha256Text(file.digest)))) return result('unknown', '命令执行或受保护证据不完整');
+  if (execution.timedOut || execution.signal || execution.error || !Number.isInteger(execution.exitCode)) return result('unknown', '命令执行无法确认');
+  const boundaryReasons = finished.reasons.filter(reason => !['检查未全部通过', '声明输出缺失'].includes(reason));
+  if (boundaryReasons.length) return result('unknown', '运行边界或连续链未通过');
+  let observed;
+  try { observed = readObservation(ctx, step, attempt.id); }
+  catch (error) {
+    if (execution.exitCode !== 0) return result('failed', '命令非零退出');
+    return result('unknown', `能力观测无效: ${error.message}`);
+  }
+  if (!same(observed.report.checks, finished.report?.checks) || observed.evidence.some(file => !finished.evidence.some(saved => same(saved, file)))) return result('unknown', '观测或逐项证据未受完成记录保护');
+  view.checks = observed.report.checks;
+  if (execution.exitCode !== 0) return result('failed', '命令非零退出');
+  const aggregate = CAPABILITY_STATES.find(value => observed.report.checks.some(check => check.status === value));
+  if (aggregate !== 'passed') return result(aggregate, '按逐项观测保守汇总');
+  return state?.status === 'passed' && finished.outcome === 'passed' ? result('passed') : result('unknown', '步骤当前未有效通过');
+}
+function capability(ctx, stepId, expected) {
+  checkedPath(ctx, ctx.task, { record: true, directory: true });
+  let view = { runtime: 'unknown', reasons: [], task: ctx.task, stepId, capabilityId: null, attemptId: null, source: null, binding: null, createdAt: null, finishedAt: null, sourceRef: null, sourceDigest: null, recipeDigest: null, evidence: [], checks: [] };
+  try {
+    const before = capabilityReadMark(ctx);
+    const first = readStatusDetailed(ctx);
+    if (first.attempts && !ctx.manifest.steps.some(step => step.id === stepId)) throw Object.assign(new Error('未知步骤'), { argument: true });
+    view = capabilityView(ctx, stepId, expected, first);
+    const second = readStatusDetailed(ctx);
+    const verified = capabilityView(ctx, stepId, expected, second);
+    if (before !== capabilityReadMark(ctx) || !same(view, verified)) return { ...view, runtime: 'unknown', reasons: ['查询期间记录、attempt 集合或当前内容发生变化'] };
+    return view;
+  } catch (error) {
+    if (error.argument) throw error;
+    return { ...view, runtime: 'unknown', reasons: [error.message] };
+  }
+}
+
 function diagnoseAttempts(attempts, status) {
   const passed = attempts.filter(attempt => attempt.finished?.outcome === 'passed').at(-1);
   const passedStep = passed && status.steps.find(step => step.id === passed.started.stepId && step.attemptId === passed.id);
@@ -424,8 +694,8 @@ function inspectTasks(root, tasks) {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   const options = {};
-  requireThat(['init', 'start', 'run', 'receipt', 'finish', 'abandon', 'status', 'list', 'inspect'].includes(command), '命令须为 init/start/run/receipt/finish/abandon/status/list/inspect');
-  const permitted = ['--root', ['list', 'inspect'].includes(command) ? '--tasks' : '--task', ...({ init: ['--from'], start: ['--step'], run: ['--step'], receipt: ['--attempt', '--from'], finish: ['--attempt', '--from'], abandon: ['--attempt', '--reason'], status: [], list: [], inspect: [] }[command])];
+  requireThat(['init', 'start', 'run', 'receipt', 'finish', 'abandon', 'status', 'list', 'inspect', 'capability'].includes(command), '命令须为 init/start/run/receipt/finish/abandon/status/list/inspect/capability');
+  const permitted = ['--root', ['list', 'inspect'].includes(command) ? '--tasks' : '--task', ...({ init: ['--from'], start: ['--step'], run: ['--step'], receipt: ['--attempt', '--from'], finish: ['--attempt', '--from'], abandon: ['--attempt', '--reason'], status: [], list: [], inspect: [], capability: ['--step', '--from'] }[command])];
   requireThat(args.length % 2 === 0, '参数必须是名称和值');
   for (let i = 0; i < args.length; i += 2) { requireThat(permitted.includes(args[i]) && options[args[i]] === undefined && text(args[i + 1]), '参数未知、重复或缺值'); options[args[i]] = args[i + 1]; }
   for (const key of permitted) requireThat(options[key] !== undefined, `缺少 ${key}`);
@@ -435,6 +705,7 @@ async function main() {
   if (command === 'inspect') return inspectTasks(root, options['--tasks']);
   const ctx = { root, task: options['--task'] };
   if (command === 'status') return readStatus(ctx);
+  if (command === 'capability') return capability(ctx, options['--step'], validateExpected(readJson(options['--from'])));
   const taskDir = checkedPath(ctx, ctx.task, { record: true, directory: true });
   validateRecordDirectory(ctx);
   const manifestPath = checkedPath(ctx, `${ctx.task}/manifest.json`, { record: true });

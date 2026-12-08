@@ -480,3 +480,452 @@ test('task-record: inspect 拒绝链接父目录和祖先，子链接只对账�
   assert.deepEqual(readdirSync(outside), ['manifest.json']);
   for (const parent of ['.scratch/outside-link', '.scratch/inside-link', '.scratch/inside-link/child']) invoke(f.root, 'inspect', ['--tasks', parent], 2);
 });
+
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+const capabilityRecipe = `const fs = require('node:fs');
+const crypto = require('node:crypto');
+const hash = value => crypto.createHash('sha256').update(value).digest('hex');
+const control = JSON.parse(fs.readFileSync('.scratch/control.json', 'utf8'));
+if (control.mode === 'missing') process.exit(0);
+const host = {id: 'node', version: process.version};
+const target = {id: 'source.txt', revision: 'sha256:' + hash(fs.readFileSync('source.txt'))};
+const facts = {host, target};
+fs.writeFileSync('.scratch/evidence.txt', JSON.stringify(facts) + '\\n');
+let checks = [
+ {id:'host-version', status: host.version === ${JSON.stringify(process.version)} ? control.states[0] : 'failed', evidence:['.scratch/evidence.txt']},
+ {id:'target-content', status: target.revision === 'sha256:' + hash('original') ? control.states[1] : 'failed', evidence:['.scratch/evidence.txt']}
+];
+if (control.mode === 'incomplete') checks.pop();
+if (control.mode === 'duplicate') checks[1] = checks[0];
+if (control.mode === 'missing-evidence') checks[0].evidence = ['.scratch/absent.txt'];
+const observation = {version:1, attemptId:process.env.TASK_RECORD_ATTEMPT_ID, capabilityId:'content-check', host, target, checks};
+if (control.mode === 'old-attempt') observation.attemptId = 'old';
+if (control.mode === 'wrong-host') observation.host = {...host, version:'wrong'};
+fs.writeFileSync('.scratch/observation.json', JSON.stringify(observation));
+console.log('observed ' + observation.attemptId);
+console.error('checks ' + checks.map(c => c.status).join(','));
+process.exit(control.exitCode || 0);
+`;
+function capabilityFixture(t, imported = false) {
+  const binding = { id: 'content-check', host: { id: 'node', version: process.version }, target: { id: 'source.txt', revision: `sha256:${sha256('original')}` }, recipe: '.scratch/recipe.cjs', observation: '.scratch/observation.json' };
+  const s = step('inspect', {
+    inputs: ['source.txt', '.scratch/recipe.cjs', '.scratch/control.json'],
+    outputs: ['.scratch/evidence.txt', '.scratch/observation.json'],
+    requirements: [{ id: 'host-version', description: '实际运行时版本匹配' }, { id: 'target-content', description: '目标实际内容匹配' }],
+    capability: binding,
+    ...(imported ? {} : { command: { argv: [process.execPath, '.scratch/recipe.cjs'], timeoutMs: 5000, env: {} } }),
+  });
+  const f = fixture(t, [s]);
+  f.put('.scratch/recipe.cjs', capabilityRecipe);
+  f.put('.scratch/control.json', { states: ['passed', 'passed'], mode: 'normal' });
+  const expected = () => {
+    const files = ['.gitignore', 'source.txt', ...f.manifest.steps.flatMap(item => [...item.inputs, ...item.outputs])].filter((p, i, a) => a.indexOf(p) === i).sort().map(p => {
+      const full = join(f.root, p);
+      if (!existsSync(full)) return { path: p, missing: true };
+      const bytes = readFileSync(full);
+      return { path: p, bytes: bytes.length, digest: sha256(bytes) };
+    });
+    return { version: 1, capabilityId: 'content-check', sourceRef: 'local:ticket', sourceDigest: sha256(JSON.stringify(canonical(files))), host: { id: 'node', version: process.version }, target: { id: 'source.txt', revision: `sha256:${sha256('original')}` }, recipeDigest: sha256(readFileSync(join(f.root, '.scratch/recipe.cjs'))) };
+  };
+  const query = (request = expected(), env = process.env, code = 0) => f.call('capability', ['--step', 'inspect', '--from', f.put('.scratch/expected.json', request)], code, env);
+  return { ...f, expected, query };
+}
+
+test('capability-evidence: controlled recipe passes only its independent requested scope', (t) => {
+  const f = capabilityFixture(t); f.init();
+  const pending = f.query();
+  assert.equal(pending.runtime, 'not-run');
+  for (const key of ['attemptId', 'source', 'createdAt', 'finishedAt', 'sourceDigest', 'recipeDigest']) assert.equal(pending[key], null, key);
+  const run = f.call('run', ['--step', 'inspect']);
+  assert.equal(run.outcome, 'passed');
+  assert.equal(f.call('status').done, true);
+  const expected = f.expected();
+  const q = f.query(expected);
+  assert.equal(q.runtime, 'passed');
+  assert.equal(q.attemptId, run.attemptId);
+  assert.equal(q.source, 'command');
+  assert.equal(q.sourceRef, expected.sourceRef);
+  assert.equal(q.sourceDigest, expected.sourceDigest);
+  assert.equal(q.recipeDigest, expected.recipeDigest);
+  assert.deepEqual(q.binding, f.manifest.steps[0].capability);
+  assert.ok(q.createdAt && q.finishedAt);
+  assert.deepEqual(q.reasons, []);
+  for (const name of ['stdout.log', 'stderr.log', 'execution.json', '.scratch/observation.json', '.scratch/evidence.txt']) assert.ok(q.evidence.some(file => file.path.endsWith(name) && /^[0-9a-f]{64}$/.test(file.digest)), name);
+  const obs = JSON.parse(readFileSync(join(f.root, '.scratch/observation.json'), 'utf8'));
+  assert.equal(obs.attemptId, run.attemptId);
+  assert.deepEqual(obs.host, expected.host);
+  assert.deepEqual(obs.target, expected.target);
+  assert.deepEqual(obs.checks.map(c => c.id), ['host-version', 'target-content']);
+  assert.match(readFileSync(join(f.root, '.scratch/evidence.txt'), 'utf8'), new RegExp(process.version.replaceAll('.', '\\.')));
+  for (const change of [e => { e.capabilityId = 'other'; }, e => { e.sourceRef = 'other'; }, e => { e.sourceDigest = '0'.repeat(64); }, e => { e.host.id = 'other'; }, e => { e.host.version = 'other'; }, e => { e.target.id = 'other'; }, e => { e.target.revision = 'other'; }, e => { e.recipeDigest = '0'.repeat(64); }]) {
+    const request = structuredClone(expected); change(request);
+    assert.equal(f.query(request).runtime, 'blocked');
+  }
+  const before = readdirSync(join(f.root, '.scratch/task/attempts'));
+  f.call('run', ['--step', 'inspect'], 2);
+  assert.deepEqual(readdirSync(join(f.root, '.scratch/task/attempts')), before);
+});
+
+test('capability-evidence: every protected byte and environment change invalidates passed', (t) => {
+  const f = capabilityFixture(t); f.init(); const run = f.call('run', ['--step', 'inspect']);
+  const expected = f.expected();
+  for (const file of ['source.txt', '.scratch/recipe.cjs', '.scratch/observation.json', '.scratch/evidence.txt', '.scratch/task/manifest.json', ...['stdout.log', 'stderr.log', 'execution.json'].map(n => `.scratch/task/attempts/${run.attemptId}/${n}`)]) {
+    const full = join(f.root, file); const bytes = readFileSync(full);
+    writeFileSync(full, file.endsWith('manifest.json') ? JSON.stringify({ ...f.manifest, goal: 'changed' }) : Buffer.concat([bytes, Buffer.from(' changed')]));
+    assert.equal(f.query(expected).runtime, 'unknown', file);
+    writeFileSync(full, bytes);
+    if (!file.endsWith('manifest.json')) { unlinkSync(full); assert.equal(f.query(expected).runtime, 'unknown', `${file} missing`); writeFileSync(full, bytes); }
+    assert.equal(f.query(expected).runtime, 'passed', `${file} restored`);
+  }
+  assert.equal(f.query(expected, { ...process.env, TASK_RECORD_BUSINESS: 'changed' }).runtime, 'unknown');
+});
+
+test('capability-evidence: zero exit cannot replace valid current complete observation', (t) => {
+  for (const mode of ['missing', 'old-attempt', 'incomplete', 'duplicate', 'missing-evidence', 'wrong-host']) {
+    const f = capabilityFixture(t); f.put('.scratch/control.json', { states: ['passed', 'passed'], mode }); f.init();
+    const run = f.call('run', ['--step', 'inspect'], 1);
+    assert.equal(run.outcome, 'failed', mode);
+    assert.equal(f.call('status').done, false, mode);
+    assert.equal(f.query().runtime, 'unknown', mode);
+  }
+});
+
+test('capability-evidence: five states aggregate conservatively and latest nonpassed never falls back', (t) => {
+  const f = capabilityFixture(t); f.init();
+  const first = f.call('run', ['--step', 'inspect']);
+  for (const [states, runtime, exitCode] of [
+    [['passed', 'failed'], 'failed', 0], [['unknown', 'blocked'], 'unknown', 0],
+    [['blocked', 'not-run'], 'blocked', 0], [['not-run', 'passed'], 'not-run', 0],
+    [['failed', 'unknown'], 'failed', 0], [['passed', 'passed'], 'failed', 7],
+  ]) {
+    unlinkSync(join(f.root, '.scratch/observation.json'));
+    f.put('.scratch/control.json', { states, mode: 'normal', exitCode });
+    const run = f.call('run', ['--step', 'inspect'], 1);
+    assert.equal(run.outcome, 'failed');
+    const q = f.query(); assert.equal(q.runtime, runtime, states.join(','));
+    assert.equal(q.attemptId, run.attemptId); assert.notEqual(q.attemptId, first.attemptId);
+    assert.deepEqual(q.checks.map(c => c.status), states);
+  }
+  const latest = readdirSync(join(f.root, '.scratch/task/attempts')).at(-1);
+  const finished = join(f.root, '.scratch/task/attempts', latest, 'finished.json');
+  const bytes = readFileSync(finished); unlinkSync(finished);
+  assert.equal(f.query().runtime, 'unknown');
+  writeFileSync(finished, bytes);
+  f.put(`.scratch/task/attempts/${latest}/stdout.log`, 'changed');
+  assert.equal(f.query().runtime, 'unknown');
+});
+
+test('capability-evidence: imported local-reference and absent bindings are never promoted', (t) => {
+  const f = capabilityFixture(t, true); f.init();
+  const a = f.call('start', ['--step', 'inspect']);
+  f.call('receipt', ['--attempt', a.attemptId, '--from', f.put('.scratch/receipt.json', { host: 'node', instanceId: 'local', attemptId: a.attemptId, packetDigest: a.packetDigest, receiptPath: 'source.txt' })]);
+  f.put('.scratch/evidence.txt', 'external'); f.put('.scratch/observation.json', {});
+  f.call('finish', ['--attempt', a.attemptId, '--from', f.put('.scratch/report.json', { outcome: 'passed', checks: f.manifest.steps[0].requirements.map(r => ({ id: r.id, status: 'passed', evidence: ['.scratch/evidence.txt'] })) })]);
+  assert.equal(f.call('status').done, true);
+  assert.equal(f.query().runtime, 'blocked');
+  f.put('.scratch/evidence.txt', 'changed external evidence');
+  assert.equal(f.query().runtime, 'unknown');
+  const ordinary = fixture(t); ordinary.init(); ordinary.call('run', ['--step', 'inspect']);
+  assert.equal(ordinary.call('capability', ['--step', 'inspect', '--from', ordinary.put('.scratch/expected.json', f.expected())]).runtime, 'blocked');
+  const abandoned = capabilityFixture(t, true); abandoned.init();
+  const started = abandoned.call('start', ['--step', 'inspect']);
+  abandoned.call('abandon', ['--attempt', started.attemptId, '--reason', '已停止']);
+  assert.equal(abandoned.query().runtime, 'blocked');
+});
+
+test('capability-evidence: query is read only, refuses invalid expectations and preserves locks', (t) => {
+  const f = capabilityFixture(t); f.init();
+  const snapshot = (dir = join(f.root, '.scratch/task')) => readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map(e => [e.name, e.isDirectory() ? snapshot(join(dir, e.name)) : readFileSync(join(dir, e.name)).toString('base64')]);
+  const before = snapshot(); assert.equal(f.query().runtime, 'not-run'); assert.deepEqual(snapshot(), before);
+  assert.equal(existsSync(join(f.root, '.scratch/observation.json')), false);
+  f.call('capability', ['--step', 'absent', '--from', f.put('.scratch/expected.json', f.expected())], 2);
+  f.put('.scratch/task/lock', 'interrupted');
+  const locked = snapshot(); assert.equal(f.query().runtime, 'unknown'); assert.deepEqual(snapshot(), locked);
+  unlinkSync(join(f.root, '.scratch/task/lock'));
+  for (const change of [e => { e.version = 2; }, e => { e.host = {}; }, e => { e.target.extra = true; }, e => { e.recipeDigest = 'BAD'; }, e => { delete e.sourceRef; }, e => { e.extra = 'unknown'; }]) {
+    const request = f.expected(); change(request); f.query(request, process.env, 2);
+  }
+});
+
+test('capability-evidence: optional binding is strict and recipe belongs to readonly inputs', (t) => {
+  for (const change of [s => { s.capability.extra = true; }, s => { s.capability.host.extra = true; }, s => { s.capability.target = {}; }, s => { s.kind = 'implement'; }, s => { s.inputs = ['source.txt', '.scratch/control.json']; }, s => { s.outputs = ['.scratch/evidence.txt']; }, s => { s.command.argv = [process.execPath, '-e', '']; }]) {
+    const f = capabilityFixture(t); change(f.manifest.steps[0]);
+    f.call('init', ['--from', f.put('.scratch/invalid.json', f.manifest)], 2);
+  }
+});
+
+test('capability-evidence: later source changes invalidate the selected attempt', (t) => {
+  const f = capabilityFixture(t);
+  f.manifest.steps.push(step('later', { kind: 'implement', dependsOn: ['inspect'], inputs: [], outputs: ['other.txt'], writePaths: ['other.txt'], command: command('require("node:fs").writeFileSync("other.txt", "after")') }));
+  f.put('other.txt', 'before'); f.init();
+  const run = f.call('run', ['--step', 'inspect']); assert.equal(run.outcome, 'passed');
+  const request = f.expected();
+  assert.equal(f.query(request).runtime, 'passed');
+  const later = f.call('run', ['--step', 'later']); assert.equal(later.outcome, 'passed');
+  assert.notEqual(later.after.digest, run.after.digest);
+  const status = f.call('status'); assert.equal(status.done, true);
+  assert.deepEqual(status.steps.map(item => item.status), ['passed', 'passed']);
+  assert.equal(f.query(request).runtime, 'unknown');
+});
+
+test('capability-evidence: no-op later step preserves the selected attempt', (t) => {
+  const f = capabilityFixture(t);
+  f.manifest.steps.push(step('later', { dependsOn: ['inspect'], inputs: ['source.txt'], command: command('console.log("unchanged")') }));
+  f.init(); const run = f.call('run', ['--step', 'inspect']); assert.equal(run.outcome, 'passed');
+  const request = f.expected();
+  assert.equal(f.query(request).runtime, 'passed');
+  const later = f.call('run', ['--step', 'later']); assert.equal(later.outcome, 'passed');
+  assert.equal(later.after.digest, run.after.digest);
+  assert.equal(f.call('status').done, true);
+  assert.equal(f.query(request).runtime, 'passed');
+});
+
+test('capability-evidence: nonzero execution fails without an observation', (t) => {
+  for (const recipe of ['process.exit(7);', "require('node:fs').writeFileSync('.scratch/observation.json', 'invalid'); process.exit(7);"]) {
+    const f = capabilityFixture(t); f.put('.scratch/recipe.cjs', recipe); f.init();
+    const run = f.call('run', ['--step', 'inspect'], 1);
+    assert.equal(run.execution.exitCode, 7); assert.equal(run.execution.signal, null); assert.equal(run.execution.error, null);
+    const expected = f.expected(); assert.equal(f.query(expected).runtime, 'failed');
+    const wrongScope = structuredClone(expected); wrongScope.sourceRef = 'different-source';
+    assert.equal(f.query(wrongScope).runtime, 'blocked');
+    if (!recipe.startsWith('process.exit')) {
+      const execution = join(f.root, '.scratch/task/attempts', run.attemptId, 'execution.json');
+      writeFileSync(execution, 'damaged');
+      assert.equal(f.query().runtime, 'unknown');
+    }
+  }
+});
+
+const windowsCancellationObserver = String.raw`import ctypes
+from ctypes import wintypes
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+c = json.load(sys.stdin)
+root, area = Path(c['root']), Path(c['root']) / '.scratch'
+outdir = area / 'cancellation-observer'
+outdir.mkdir()
+k = ctypes.WinDLL('kernel32', use_last_error=True)
+for name, args, result in [
+    ('OpenProcess', [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE),
+    ('GetProcessTimes', [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4, wintypes.BOOL),
+    ('GetExitCodeProcess', [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)], wintypes.BOOL),
+    ('WaitForSingleObject', [wintypes.HANDLE, wintypes.DWORD], wintypes.DWORD),
+    ('TerminateProcess', [wintypes.HANDLE, wintypes.UINT], wintypes.BOOL),
+    ('CloseHandle', [wintypes.HANDLE], wintypes.BOOL),
+]:
+    fn = getattr(k, name)
+    fn.argtypes, fn.restype = args, result
+handles, procs, identities, verified = {}, {}, {}, set()
+report = {'mode': c['mode'], 'checks': {}, 'error': None, 'cleanup': {}, 'cleanupActions': []}
+
+
+def save(name, value):
+    with (outdir / name).open('x', encoding='utf-8') as f:
+        json.dump(value, f, ensure_ascii=False, indent=2)
+
+
+def state(role):
+    times = [wintypes.FILETIME() for _ in range(4)]
+    assert k.GetProcessTimes(handles[role], *[ctypes.byref(x) for x in times])
+    code = wintypes.DWORD()
+    assert k.GetExitCodeProcess(handles[role], ctypes.byref(code))
+    wait = k.WaitForSingleObject(handles[role], 0)
+    assert wait in [0, 258]
+    numbers = [(x.dwHighDateTime << 32) | x.dwLowDateTime for x in times]
+    return {'pid': identities[role]['pid'], 'created100ns': numbers[0], 'exited100ns': numbers[1], 'exitCode': code.value, 'waitResult': wait, 'active': wait == 258}
+
+
+def spawn(role, argv):
+    with (outdir / (role + '.stdout.bin')).open('xb') as out, (outdir / (role + '.stderr.bin')).open('xb') as err:
+        proc = subprocess.Popen(argv, cwd=root, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+    procs[role], handles[role] = proc, int(proc._handle)
+    identities[role] = {'pid': proc.pid, 'ppid': os.getpid(), 'argv': argv, 'source': 'original-Popen'}
+    verified.add(role)
+    identities[role]['initial'] = state(role)
+
+
+def marks(folder):
+    p = folder / 'monitor-events.jsonl'
+    return [json.loads(line) for line in p.read_bytes().splitlines(keepends=True) if line.endswith(b'\n')] if p.exists() else []
+
+
+try:
+    spawn('sentinel', [c['node'], c['tree'], 'sentinel', c['token'], c['root']])
+    spawn('cli', [c['node'], c['cli'], 'run', '--root', c['root'], '--task', '.scratch/task', '--step', 'inspect'])
+    roles = ['parent', 'child', 'grandchild', 'sentinel']
+    deadline = time.perf_counter() + 25
+    while not all((area / (role + '.json')).exists() for role in roles):
+        assert state('cli')['active'] and state('sentinel')['active'], '就绪前进程退出'
+        assert time.perf_counter() < deadline, '就绪超时，不是有效 RED'
+        k.WaitForSingleObject(handles['cli'], 100)
+    folders = [p for p in (area / 'task/attempts').iterdir() if p.is_dir()]
+    assert len(folders) == 1
+    folder = folders[0]
+    rows = {role: json.loads((area / (role + '.json')).read_bytes()) for role in roles}
+    events = marks(folder)
+    mon = next((x for x in events if x['stage'] == 'monitor-ready'), None)
+    if mon:
+        assert mon['ppid'] == procs['cli'].pid
+        identities['monitor'] = {'pid': mon['pid'], 'ppid': mon['ppid'], 'argv': [c['node'], str(folder / 'monitor.cjs'), str(folder / 'cancellation.json'), mon['token']], 'source': 'controlled-monitor-ready'}
+    ppids = {'parent': mon['pid'] if mon else procs['cli'].pid, 'child': rows['parent']['pid'], 'grandchild': rows['child']['pid'], 'sentinel': os.getpid()}
+    for role, row in rows.items():
+        assert row['role'] == role and row['token'] == c['token'] and row['ppid'] == ppids[role]
+        assert row['argv'][2:] == [role, c['token'], c['root']]
+        assert os.path.normcase(row['argv'][1]) == os.path.normcase(c['tree'])
+        if role not in identities:
+            identities[role] = {'pid': row['pid'], 'ppid': row['ppid'], 'argv': row['argv'], 'source': 'controlled-tree-ready'}
+    for role, identity in identities.items():
+        if role not in handles:
+            handle = k.OpenProcess(0x100000 | 0x1000 | 1, False, identity['pid'])
+            assert handle, ctypes.get_last_error()
+            handles[role] = handle
+            identity['initial'] = state(role)
+    clause = ' OR '.join('ProcessId = ' + str(x['pid']) for x in identities.values())
+    with (outdir / 'identities.stdout.bin').open('xb') as out, (outdir / 'identities.stderr.bin').open('xb') as err:
+        query = subprocess.run([c['powershell'], '-NoLogo', '-NoProfile', '-NonInteractive', '-File', c['query'], clause], stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=25)
+    assert query.returncode == 0
+    cim = json.loads((outdir / 'identities.stdout.bin').read_bytes().decode('utf-8-sig'))
+    assert len(cim) == len(identities)
+    for role, identity in identities.items():
+        actual = next(x for x in cim if x['ProcessId'] == identity['pid'])
+        native = state(role)
+        assert native['active'] and actual['ParentProcessId'] == identity['ppid']
+        assert identity['argv'][1].lower().replace('/', '\\') in actual['CommandLine'].lower().replace('/', '\\')
+        assert abs(datetime.fromisoformat(actual['CreationDate']).timestamp() - (native['created100ns'] / 1e7 - 11644473600)) < 0.0001
+        identity['cim'] = actual
+        verified.add(role)
+    save('before.json', {role: state(role) for role in handles})
+    if c['mode'] == 'owner-loss':
+        assert k.TerminateProcess(handles['cli'], 79)
+        assert k.WaitForSingleObject(handles['cli'], 10000) == 0
+        save('interrupted-owner.json', state('cli'))
+        if mon:
+            assert k.WaitForSingleObject(handles['monitor'], 105000) == 0
+    else:
+        assert k.WaitForSingleObject(handles['cli'], 105000) == 0
+    after = {role: state(role) for role in handles}
+    save('after.json', after)
+    alive = [role for role in ['parent', 'child', 'grandchild'] if after[role]['active']]
+    assert not alive, '后代仍活: ' + ','.join(alive)
+    assert after['sentinel']['active'], '哨兵被误杀'
+    assert all(after[role]['created100ns'] == identities[role]['initial']['created100ns'] for role in after)
+    cancellation = json.loads((folder / 'cancellation.json').read_bytes())
+    assert cancellation['taskkill']['exitCode'] == 0 and cancellation['taskkill']['error'] is None
+    assert cancellation['taskkill']['argv'] == [c['taskkill'], '/PID', str(identities['parent']['pid']), '/T', '/F']
+    assert cancellation['reconcile'] and not cancellation['descendantsVerified']
+    assert sum(x['stage'] == 'taskkill-before' for x in marks(folder)) == 1
+    assert cancellation['ownerLost'] == (c['mode'] == 'owner-loss')
+    assert cancellation['timedOut'] == (c['mode'] == 'timeout')
+    assert not (folder / 'finished.json').exists()
+    if c['mode'] == 'timeout':
+        response = json.loads((outdir / 'cli.stdout.bin').read_bytes())
+        assert response['outcome'] == 'unknown' and response['reconcile']
+    else:
+        assert not (folder / 'execution.json').exists()
+    report['checks'] = {'threeHeldStopped': True, 'sentinelStillActive': True, 'exactOwnedTarget': True, 'uncertaintyPreserved': True}
+except Exception as error:
+    report['error'] = repr(error)
+finally:
+    (area / ('stop-' + c['token'])).write_text('controlled-test-stop', encoding='utf-8')
+    if 'cli' in handles and state('cli')['active']:
+        k.TerminateProcess(handles['cli'], 80)
+        k.WaitForSingleObject(handles['cli'], 10000)
+        report['cleanupActions'].append('stop-own-cli')
+    for role in ['grandchild', 'child', 'parent', 'sentinel', 'monitor', 'cli']:
+        if role not in handles:
+            continue
+        k.WaitForSingleObject(handles[role], 10000)
+        if state(role)['active'] and role in verified:
+            k.TerminateProcess(handles[role], 80)
+            k.WaitForSingleObject(handles[role], 10000)
+            report['cleanupActions'].append('stop-own-' + role)
+        report['cleanup'][role] = state(role)
+    for proc in procs.values():
+        proc.wait(timeout=1)
+    save('identities.json', identities)
+    save('result.json', report)
+    for role, handle in handles.items():
+        if role not in procs:
+            k.CloseHandle(handle)
+    print(json.dumps(report, ensure_ascii=True))
+    good = report['error'] is None and not report['cleanupActions'] and all(not row['active'] for row in report['cleanup'].values())
+    raise SystemExit(0 if good else 1)
+`;
+const windowsCancellationTree = String.raw`const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const [role, token, root] = process.argv.slice(2);
+if (!['parent', 'child', 'grandchild', 'sentinel'].includes(role) || !/^[a-f0-9]{32}$/.test(token)) process.exit(2);
+const area = path.join(root, '.scratch');
+const state = { role, token, pid: process.pid, ppid: process.ppid, argv: process.argv, startedAt: new Date().toISOString() };
+const emit = event => {
+  const row = { ...state, event, recordedAt: new Date().toISOString() };
+  fs.appendFileSync(path.join(area, role + '-events.jsonl'), JSON.stringify(row) + '\n');
+  fs.writeSync(1, JSON.stringify(row) + '\n');
+};
+fs.writeFileSync(path.join(area, role + '.json.tmp'), JSON.stringify(state), { flag: 'wx' });
+fs.renameSync(path.join(area, role + '.json.tmp'), path.join(area, role + '.json'));
+emit('ready');
+fs.writeSync(2, JSON.stringify({ role, token, pid: process.pid, event: 'stderr-ready' }) + '\n');
+if (role === 'parent' || role === 'child') {
+  const next = role === 'parent' ? 'child' : 'grandchild';
+  const out = fs.openSync(path.join(root, next + '.stdout.bin'), 'wx');
+  const err = fs.openSync(path.join(root, next + '.stderr.bin'), 'wx');
+  const child = spawn(process.execPath, [__filename, next, token, root], { detached: true, windowsHide: true, stdio: ['ignore', out, err] });
+  child.on('error', error => emit('spawn-error-' + error.code));
+  child.unref();
+  fs.closeSync(out);
+  fs.closeSync(err);
+  emit('spawned-' + next + '-' + child.pid);
+}
+setInterval(() => {
+  if (fs.existsSync(path.join(area, 'stop-' + token))) {
+    emit('cooperative-stop');
+    process.exit(0);
+  }
+}, 100);
+setTimeout(() => { emit('safety-expiry'); process.exit(0); }, 600000);
+`;
+const windowsCancellationQuery = String.raw`param([string]$Filter)
+$ErrorActionPreference = 'Stop'
+$rows = @(Get-CimInstance Win32_Process -Filter $Filter | Select-Object ProcessId, ParentProcessId, @{Name='CreationDate';Expression={$_.CreationDate.ToUniversalTime().ToString('o')}}, CommandLine, ExecutablePath)
+ConvertTo-Json -InputObject $rows -Depth 5 -Compress
+`;
+
+function windowsCancellationFixture(t, mode) {
+  const f = fixture(t);
+  const token = createHash('sha256').update(f.root).digest('hex').slice(0, 32);
+  const tree = f.put('.scratch/windows-cancellation-tree.cjs', windowsCancellationTree);
+  const query = f.put('.scratch/windows-cancellation-query.ps1', windowsCancellationQuery);
+  const cmd = { argv: [process.execPath, tree, 'parent', token, f.root], timeoutMs: mode === 'timeout' ? 60000 : 120000, env: {} };
+  const manifest = { ...f.manifest, steps: [step('inspect', { command: cmd })] };
+  f.call('init', ['--from', f.put('.scratch/windows-cancellation-input.json', manifest)]);
+  const system = join(process.env.SystemRoot ?? 'C:/Windows', 'System32');
+  const result = spawnSync('python', ['-I', '-B', '-c', windowsCancellationObserver], {
+    cwd: f.root,
+    input: JSON.stringify({ mode, root: f.root, node: process.execPath, cli, tree, query, token, powershell: join(system, 'WindowsPowerShell/v1.0/powershell.exe'), taskkill: join(system, 'taskkill.exe') }),
+    encoding: 'utf8', timeout: 180000, maxBuffer: 4 * 1024 * 1024,
+  });
+  assert.equal(result.status, 0, `${mode}: ${result.error?.message ?? ''}\n${result.stdout}\n${result.stderr}`);
+  const observed = JSON.parse(result.stdout);
+  assert.equal(observed.error, null);
+  assert.equal(observed.checks.threeHeldStopped, true);
+  assert.equal(observed.checks.sentinelStillActive, true);
+  assert.equal(observed.checks.exactOwnedTarget, true);
+  assert.equal(observed.checks.uncertaintyPreserved, true);
+  assert.deepEqual(observed.cleanupActions, []);
+}
+
+test('task-record: Windows 超时取消三代且哨兵存活，未知不闭合', { skip: process.platform !== 'win32', timeout: 240000 }, t => {
+  windowsCancellationFixture(t, 'timeout');
+});
+
+test('task-record: Windows CLI 中断后独立监护取消三代且不误杀哨兵', { skip: process.platform !== 'win32', timeout: 240000 }, t => {
+  windowsCancellationFixture(t, 'owner-loss');
+});
