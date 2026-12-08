@@ -17,7 +17,7 @@ Turn a one-sentence request into explicit decisions, then stop. This stage answe
 ## How to use
 
 1. Scan the repository before asking. Find affected modules, existing rules, and contradictions.
-2. Draw a decision tree. Each branch must change behavior or risk; order branches by dependency.
+2. 已有材料仍支持多种问题解释时，先列会导致不同实现的候选问题，为各解释给出判别证据；缺证据则写最小待查项，再展开方案分支。已有证据足以确定问题时直接沿用，不凑候选数或访谈数。Draw a decision tree. Each branch must change behavior or risk; order branches by dependency.
 3. 只向用户提出仍需其裁决的分支，按项目裁决批次处理；等待期间继续不依赖该裁决的工作。
 4. Include a recommendation and reason with each question. The user should only need to accept or reject it.
 5. 事实自行查证；已授权的可逆取舍记录理由与替代方案，授权外的产品方向和人工硬门交有权者裁决。

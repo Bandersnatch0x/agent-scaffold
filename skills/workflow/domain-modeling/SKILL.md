@@ -14,11 +14,12 @@ description: Establish and sharpen the vocabulary, ownership, and invariants of 
 
 ## How to use
 
-1. Collect terms from user paths, source, tests, configuration, and accepted decisions.
-2. Define each term, its allowed states, owner, transitions, and forbidden synonyms.
-3. Put the vocabulary in the project glossary or decision record that owns it.
-4. Shape code, tests, and error messages around the agreed terms.
-5. Check that illegal combinations are harder to construct and that callers do not reimplement the invariant.
+1. Read and reuse the project glossary and accepted decisions.
+2. When the choice still depends on an unclear relation, state the relation, its conditions, the evidence, and its effect on the choice.
+3. Confirm first, then write only into the existing home; when the existing vocabulary and relations are enough, do not re-list terms.
+4. Add only relations that change a later choice, and extend the project glossary already in use instead of creating a second one.
+5. Shape code, tests, and error messages around the agreed terms.
+6. Check that illegal combinations are harder to construct and that callers do not reimplement the invariant.
 
 ## Boundaries
 

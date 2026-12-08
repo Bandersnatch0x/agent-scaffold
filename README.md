@@ -62,6 +62,21 @@ Run the target project's confirmed gate, then check asset discovery in its host.
 
 > A file on disk is not proof that the host can use it. A green mechanical gate is not a real agent-session acceptance test.
 
+**State map**
+
+| State | Proven by | Not proven |
+| --- | --- | --- |
+| Files written | The assembly report's file list and hashes | Host discovery |
+| Host discovery | The entry skill loads in a new session | Correct skill behavior |
+| Dependency readiness | The target gate exits 0 | Real agent work |
+| Real run | One real task's observable result | Any unrun path |
+
+**Failure exits**
+
+- Installer conflict (different content, extra files, or an existing link): report the conflict and stop; there is no force-overwrite.
+- Source branch is not `main`, or the source has uncommitted changes: assembly stops for confirmation and stamps the actual commit with `+dirty`.
+- Gate red: report dirty inventory, a missing slot value, or missing configuration as found; never relabel red as green.
+
 <details>
 <summary><strong>Preview, other skill directories, and optional stage skills</strong></summary>
 
@@ -108,6 +123,22 @@ Start with `/setup agents`. Add the other families when the target project needs
 | `/setup plugin <name>` | Plugin manifests and a skill directory. | Creates the selected plugin skeleton. |
 
 The native pack covers routing, research, architecture, diagnosis, implementation support, review, writing, and context recovery. It is self-contained and does not download an external workflow package. Native skill files use English; target governance documents can use the project's chosen language.
+
+### Assembling into an existing project
+
+When `AGENTS.md`, `CLAUDE.md`, or earlier assembled documents already exist, `/setup agents` treats each file as one of five states: new, current, stale (an old source stamp reports a diff and stops), dirty (a `+dirty` stamp needs a new approved diff), or collision (authored or untracked files get an absorbed/unabsorbed draft, and nothing is written until each file is approved). A dirty tracked file, or an untracked file at a destination path, stops the tracked-clean gate before any write.
+
+`node scripts/check-assembly.mjs <target-project>` compares stamped sections read-only: exit `1` means drift, exit `2` means the stamped source cannot be read. It does not modify the target.
+
+A disposable-clone test exercised the four stop states with zero assembly writes; assembly into a project with authored files was not run.
+
+### Runtime assets
+
+`/setup runtime` installs the read-only authorization evaluator and platform observer by default. The control plane, merge executor, and task recorder are separate opt-ins; the executor also needs its own opt-in, keys outside the repository, and revalidation. Selecting one never selects another, and installing enables none of them.
+
+Run only the offline runtime tests in the project gate. Never run the observer, control plane, merge executor, or task-record manifest commands as part of the gate. Event intake follows [task-events](docs/agents/task-events.md).
+
+A disposable-clone test installed the read-only assets, passed their offline tests, and confirmed a read-only `gh run list` check; executor and merge paths were not run.
 
 ## Evidence and limits
 

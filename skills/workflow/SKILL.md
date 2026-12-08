@@ -22,7 +22,7 @@ The capability inventory is in `CAPABILITIES.json`. It distinguishes implementat
 1. Read the project rules, glossary, decisions, ticket, and acceptance gate first.
 2. Choose the smallest route that matches the task and load only the required leaf skill.
 3. Keep project-specific stage skills and host capabilities separate from this native pack.
-4. Treat `runtime: passed` as the only runtime success claim. An asset path or `discovery: verified` entry does not prove that a user-facing capability works.
+4. Keep the static `CAPABILITIES.json` inventory at `runtime: not-run` with empty `evidence`. Use the task recorder's read-only `capability --step <id> --from <expected-json>` query for a runtime view. Only its current `runtime: passed` result proves the requested source, host, version, target, revision, and recipe scope. An asset path or `discovery: verified` entry is not runtime evidence.
 5. Verify the real artifact, inspect the diff, and report what was not run before delivery.
 
 ## Route
@@ -34,6 +34,7 @@ The capability inventory is in `CAPABILITIES.json`. It distinguishes implementat
 - A bug goes to diagnosis, then `tdd` or `build`.
 - A refactor goes to `refactor`; a performance problem goes to `benchmark` before changing code.
 - An empirical fork goes to `prototype`; a domain or terminology problem goes to `domain-modeling`.
+- A missing or unverified host capability is recorded as blocked or unknown and blocks only the work that depends on it.
 - A large or unattended effort goes to `figure-it-out`; long-running work keeps a `show-me-your-work` trail.
 - A structural or cross-module change goes to `architect` and, when risk is material, `blast-radius` analysis.
 - Implementation goes to `build`.
@@ -70,5 +71,5 @@ The capability inventory is in `CAPABILITIES.json`. It distinguishes implementat
 
 - This router does not grant credentials, merge rights, deployment rights, or background execution.
 - It does not replace project rules or ticket authority.
-- It does not claim a host capability merely because a skill file exists.
+- It does not claim a host capability merely because a skill file exists. Imported reports and `local-reference` receipts do not become command execution or host authentication. Runtime queries do not execute recipes, write records, clear locks, or grant authorization.
 - It does not depend on an external workflow package.
