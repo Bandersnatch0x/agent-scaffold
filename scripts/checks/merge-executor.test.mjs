@@ -1,13 +1,13 @@
-// 本仓自加(不在装配模板内):条件合并执行器自测。
+// 运行辅助资产(与装配模板成对):条件合并执行器自测。
 //
 // 平台读数按 #45 纪律用**注入桩**模拟(executor 的真实读数走独立进程调观察器,Windows 下无法把
 // 脚本当 CLI 直接 spawn,故读数以注入覆盖);写入走**真实 spawn 的桩宿主 CLI**——它记录 argv、
 // 模拟退出码,用来断言「条件值等于 pin.headSha」与「第二次不产生第二次合并动作」。
-// 真实平台上的合并成功路径在本环境不可达(本仓私有仓+免费计划,评估入口永不 eligible),此处只验机制。
+// 真实平台条件合并不在本离线自测范围,此处只验受控桩链机制,不能据此外推平台保护已验。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync as mkdtempRaw, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -33,11 +33,14 @@ const BASE = 'b'.repeat(40);
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const AUTH_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
 const RECORD_SECRET = 'record-ysjuib-nzje-cf-oqdbu-97-jwydn';
+const ATTEMPT = 'attempt-1';
+const FENCE = 1;
 const PIN = { repo: 'example/repo', pr: 7, headSha: HEAD, baseSha: BASE };
+const IDENTITY = { runId: 'run-1', taskId: 'task-1', ...PIN, attemptId: ATTEMPT, fence: FENCE };
 const authInput = () => ({
-  request: { runId: 'run-1', repo: PIN.repo, taskId: 'task-1', action: 'merge', pr: PIN.pr },
+  request: { runId: 'run-1', repo: PIN.repo, taskId: 'task-1', action: 'merge', pr: PIN.pr, headSha: HEAD, baseSha: BASE, attemptId: ATTEMPT, fence: FENCE },
   grant: { runId: 'run-1', repo: PIN.repo, taskIds: ['task-1'], actions: ['merge'], targets: [{ taskId: 'task-1', pr: PIN.pr, acceptance: { ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`, requirements: ['AC-1', 'AC-2'] } }], holds: [], expiresAt: '2099-01-01T00:00:00.000Z' },
-  run: { runId: 'run-1', revoked: false, paused: false, budgetExceeded: false, leaseCurrent: true, stopReached: false },
+  run: { runId: 'run-1', revoked: false, paused: false, budgetExceeded: false, leaseCurrent: true, leaseExpiresAt: '2099-01-01T00:00:00.000Z', stopReached: false, attemptId: ATTEMPT, fence: FENCE },
   snapshot: {
     ...PIN, state: 'OPEN', authorId: 'actor:1', checkedAt: new Date().toISOString(),
     isDraft: false, mergeable: 'MERGEABLE', mergeState: 'CLEAN',
@@ -45,7 +48,7 @@ const authInput = () => ({
     checks: { known: true, required: ['gate'], results: [{ name: 'gate', state: 'SUCCESS', headSha: HEAD }] },
     reviews: { known: true, unresolved: 0, decision: 'APPROVED' },
   },
-  evidence: { runId: 'run-1', taskId: 'task-1', repo: PIN.repo, pr: PIN.pr, headSha: HEAD, baseSha: BASE,
+  evidence: { attemptId: ATTEMPT, fence: FENCE, runId: 'run-1', taskId: 'task-1', repo: PIN.repo, pr: PIN.pr, headSha: HEAD, baseSha: BASE,
     verifierId: 'actor:2', verdict: 'pass', unresolved: 0, refs: ['receipt:7'], expiresAt: '2099-01-01T00:00:00.000Z',
     acceptance: { ref: 'spec:13', revision: `sha256:${'c'.repeat(64)}`, results: [
       { requirementId: 'AC-1', status: 'passed', refs: ['receipt:7'] },
@@ -147,7 +150,7 @@ for (const field of ['grant', 'evidence']) {
         readAuthorization: () => authorization,
         readPlatform: () => { platformReads += 1; return snap(); },
       }));
-      assert.deepEqual(output, { state, reason, action: 'merge', performed: [] });
+      assert.deepEqual(output, { state, reason, action: 'merge', performed: [], identity: IDENTITY });
       assert.equal(platformReads, 0);
       assert.equal(mergeCalls(w.argvFile).length, 0);
     });
@@ -188,7 +191,7 @@ for (const [name, change, state, reason] of rejectedRevalidations) {
       readAuthorization: () => createAuthorization(current, privateKey),
       readPlatform: () => { reads += 1; return snap(); },
     }));
-    assert.deepEqual(output, { state, reason, action: 'merge', performed: [] });
+    assert.deepEqual(output, { state, reason, action: 'merge', performed: [], identity: IDENTITY });
     assert.equal(reads, 0);
     assert.equal(calls(w.argvFile).length, 0);
   });
@@ -205,7 +208,7 @@ for (const [name, change, state, reason] of rejectedRevalidations) {
     });
     assert.equal(run.error, undefined);
     assert.equal(run.status, { invalid: 2, refused: 3, unknown: 4 }[state]);
-    assert.deepEqual(JSON.parse(run.stdout), { state, reason, action: 'merge', performed: [] });
+    assert.deepEqual(JSON.parse(run.stdout), { state, reason, action: 'merge', performed: [], identity: IDENTITY });
     assert.equal(calls(w.argvFile).length, 0);
   });
 }
@@ -314,7 +317,7 @@ test('执行器:控制面已合并但平台仍 OPEN 时保持未知且不得写�
     readAuthorization: () => createAuthorization(current, privateKey),
     readPlatform: reader(snap()),
   }));
-  assert.deepEqual(output, { state: 'unknown', reason: 'authorization_snapshot_conflict', action: 'merge', performed: [] });
+  assert.deepEqual(output, { state: 'unknown', reason: 'authorization_snapshot_conflict', action: 'merge', performed: [], identity: IDENTITY });
   assert.equal(mergeCalls(w.argvFile).length, 0);
 });
 
@@ -348,8 +351,10 @@ test('执行器:写入后回读不可用 ⇒ unknown,并落终态以免二次动
   const r = execute(eligible(), opts(w, { readPlatform: reader(snap(), null) }));
   assert.equal(r.state, 'unknown');
   assert.equal(r.reason, 'readback_failed');
-  const again = execute(eligible(), opts(w, { readPlatform: () => { throw new Error('已落终态,不应再读平台'); } }));
-  assert.equal(again.replayed, true);
+  const again = execute(eligible(), opts(w, { readPlatform: reader(snap()) }));
+  assert.equal(again.state, 'unknown');
+  assert.equal(again.reason, 'recovery_required');
+  assert.equal(again.replayed, undefined);
   assert.equal(mergeCalls(w.argvFile).length, 1);
 });
 
@@ -451,4 +456,138 @@ test('执行器:--help 打印用法且退 0', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /结果四态/);
   assert.match(r.stdout, /STOP/);
+});
+
+test('执行器:平台读取后、写入意图前再次重验证,拒绝时零意图零写入', () => {
+  const w = workspace({ exit: 0 });
+  const events = [];
+  const r = execute(eligible(), opts(w, {
+    readPlatform: () => { events.push('platform'); return snap(); },
+    reauthorize: (expected) => {
+      events.push(['revalidate', expected.attemptId, expected.fence]);
+      if (events.length === 1) return { token: eligible().authorization };
+      return { state: 'refused', reason: 'phase_paused' };
+    },
+  }));
+  assert.deepEqual(r, { state: 'refused', reason: 'phase_paused', action: 'merge', performed: [], identity: IDENTITY });
+  assert.deepEqual(events, [['revalidate', ATTEMPT, FENCE], 'platform', ['revalidate', ATTEMPT, FENCE]], '二次重验证必须发生在平台读取之后');
+  assert.equal(mergeCalls(w.argvFile).length, 0);
+  assert.equal(existsSync(join(w.logDir, `${executionId(PIN)}.json`)), false, '拒绝时不得创建意图记录');
+});
+
+test('执行器:第二重验证返回不同 attempt/fence 或目标即拒绝,零写入', () => {
+  const attempt = workspace({ exit: 0 });
+  const otherAttempt = authInput();
+  otherAttempt.run.attemptId = 'attempt-other';
+  const attemptToken = createAuthorization(otherAttempt, privateKey);
+  let attemptCalls = 0;
+  const attemptRun = execute(eligible(), opts(attempt, {
+    readPlatform: reader(snap()),
+    reauthorize: () => ({ token: ++attemptCalls === 1 ? eligible().authorization : attemptToken }),
+  }));
+  assert.equal(attemptRun.state, 'refused');
+  assert.equal(attemptRun.reason, 'authorization_attempt_mismatch');
+  assert.equal(mergeCalls(attempt.argvFile).length, 0);
+  assert.equal(existsSync(join(attempt.logDir, `${executionId(PIN)}.json`)), false);
+
+  const target = workspace({ exit: 0 });
+  const otherTarget = authInput();
+  otherTarget.grant.targets[0].acceptance.requirements.push('AC-3');
+  const targetToken = createAuthorization(otherTarget, privateKey);
+  let targetCalls = 0;
+  const targetRun = execute(eligible(), opts(target, {
+    readPlatform: reader(snap()),
+    reauthorize: () => ({ token: ++targetCalls === 1 ? eligible().authorization : targetToken }),
+  }));
+  assert.equal(targetRun.state, 'refused');
+  assert.equal(targetRun.reason, 'authorization_target_mismatch');
+  assert.equal(mergeCalls(target.argvFile).length, 0);
+  assert.equal(existsSync(join(target.logDir, `${executionId(PIN)}.json`)), false);
+});
+
+test('执行器:第二重验证协议以固定 argv 与 stdin 传原 token、attempt、fence 与 pin', () => {
+  const w = workspace({ exit: 0 });
+  const token = eligible().authorization;
+  const tokenFile = join(w.dir, 'token.json');
+  const callsFile = join(w.dir, 'revalidator-calls.jsonl');
+  writeFileSync(tokenFile, JSON.stringify(token));
+  writeFileSync(callsFile, '');
+  const stub = join(w.dir, 'revalidator-protocol.mjs');
+  writeFileSync(stub, [
+    "import { appendFileSync, readFileSync } from 'node:fs';",
+    "const want = process.argv.includes('--expect-json');",
+    "let stdin = '';",
+    'if (want) {',
+    '  const chunks = [];',
+    '  for await (const chunk of process.stdin) chunks.push(chunk);',
+    "  stdin = Buffer.concat(chunks).toString('utf8');",
+    '}',
+    `appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({ argv: process.argv.slice(2), stdin }) + '\\n');`,
+    `process.stdout.write(readFileSync(${JSON.stringify(tokenFile)}, 'utf8'));`,
+    '',
+  ].join('\n'));
+  const o = opts(w, {
+    readAuthorization: undefined,
+    authRevalidator: stub,
+    readPlatform: reader(snap(), snap({ state: 'MERGED' })),
+  });
+  const r = execute({ ...eligible(), authorization: token }, o);
+  assert.equal(r.state, 'merged', JSON.stringify(r));
+  const calls = readFileSync(callsFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(calls.length, 2, '首次预检与写入前重验证各一次');
+  assert.ok(calls.every((call) => call.argv.includes('--expect-json')));
+  assert.ok(calls.every((call) => JSON.parse(call.stdin).token.signature === token.signature));
+  const second = calls[1];
+  assert.ok(second.argv.includes('--expect-json'));
+  assert.equal(second.argv[second.argv.indexOf('--attempt-id') + 1], ATTEMPT);
+  assert.equal(second.argv[second.argv.indexOf('--fence') + 1], String(FENCE));
+  const payload = JSON.parse(second.stdin);
+  assert.equal(payload.token.signature, token.signature);
+  assert.equal(payload.method, 'squash');
+  assert.deepEqual(payload.pin, PIN);
+});
+
+function authorizationForIdentity(change={}) {
+ const input=authInput();const identity={...IDENTITY,...change};
+ Object.assign(input.request,identity);Object.assign(input.run,{runId:identity.runId,attemptId:identity.attemptId,fence:identity.fence});Object.assign(input.evidence,identity);
+ input.grant.runId=identity.runId;input.grant.repo=identity.repo;input.grant.taskIds=[identity.taskId];input.grant.targets[0].taskId=identity.taskId;
+ return createAuthorization(input,privateKey);
+}
+for(const round of [1,2]) for(const identity of [{runId:'other-run'},{taskId:'other-task'},{attemptId:'other-attempt',fence:2}]) test('修订二:第'+round+'轮不得替换初始身份 '+JSON.stringify(identity),()=>{
+ const w=workspace();let count=0;let reads=0;const bad=authorizationForIdentity(identity);const token=eligible().authorization;
+ const output=execute({...eligible(),authorization:token},opts(w,{reauthorize:()=>({token:++count===round?bad:token}),readPlatform:()=>{reads++;return snap();}}));
+ assert.equal(output.state,'refused');assert.equal(reads,round-1);assert.deepEqual(output.performed,[]);assert.equal(mergeCalls(w.argvFile).length,0);assert.equal(existsSync(join(w.logDir,executionId(PIN)+'.json')),false);
+});
+for(const state of ['merged','refused','unknown','intent']) for(const identity of [{runId:'other-run'},{taskId:'other-task'},{attemptId:'other-attempt',fence:2}]) test('修订二:同pin跨身份保留屏障不回放 '+state+' '+JSON.stringify(identity),()=>{
+ const w=workspace({exit:state==='refused'?1:0});execute(eligible(),opts(w,{readPlatform:reader(snap(),state==='unknown'?null:state==='refused'?snap():snap({state:'MERGED'}))}));
+ const path=join(w.logDir,executionId(PIN)+'.json');
+ if(state==='intent'){const {mac,...body}=JSON.parse(readFileSync(path));const intent={...body,state:'intent',reason:'write_started',performed:[]};writeFileSync(path,JSON.stringify({...intent,mac:authorizationMac(intent,RECORD_SECRET)})+'\n');}
+ const previous=readFileSync(path);const token=authorizationForIdentity(identity);let reads=0;
+ const output=execute({...eligible(),authorization:token},opts(w,{readAuthorization:()=>token,readPlatform:()=>{reads++;return snap({state:'MERGED'});}}));
+ assert.equal(output.state,'refused');assert.equal(output.reason,'record_identity_mismatch');assert.deepEqual(output.performed,[]);assert.equal(output.replayed,undefined);assert.equal(reads,0);assert.equal(mergeCalls(w.argvFile).length,1);assert.deepEqual(readFileSync(path),previous);
+});
+test('修订二:有MAC但缺身份的旧记录及未知schema失败关闭',()=>{
+ const w=workspace();execute(eligible(),opts(w,{readPlatform:reader(snap(),snap({state:'MERGED'}))}));const path=join(w.logDir,executionId(PIN)+'.json');
+ const {mac,...body}=JSON.parse(readFileSync(path));delete body.identity;writeFileSync(path,JSON.stringify({...body,mac:authorizationMac(body,RECORD_SECRET)}));
+ const output=execute(eligible(),opts(w,{readPlatform:()=>{throw Error('旧记录不能当作不存在');}}));assert.equal(output.reason,'record_tampered');assert.equal(mergeCalls(w.argvFile).length,1);
+});
+for(const value of [undefined,null,'not-a-time','2000-01-01T00:00:00.000Z']) test('修订二:签名leaseExpiresAt缺失非法或过期即拒绝 '+value,()=>{
+ const w=workspace();const input=authInput();input.run.leaseExpiresAt=value;const token=createAuthorization(input,privateKey);let reads=0;
+ const output=execute({...eligible(),authorization:token},opts(w,{readAuthorization:()=>token,readPlatform:()=>{reads++;return snap();}}));assert.equal(output.reason,value==='2000-01-01T00:00:00.000Z'?'authorization_expired':'authorization_time_invalid');assert.equal(reads,0);assert.equal(mergeCalls(w.argvFile).length,0);
+});
+test('修订二:持久化意图后期限到期仍不得发远端请求,保留带身份拒绝屏障',()=>{
+ const w=workspace();const path=join(w.logDir,executionId(PIN)+'.json');const now=Date.now;
+ let output;try{Date.now=()=>existsSync(path)?Date.parse('2099-01-01T00:00:00.000Z')+1:now();output=execute(eligible(),opts(w,{readPlatform:reader(snap(),snap({state:'MERGED'}))}));}finally{Date.now=now;}
+ assert.equal(output.reason,'authorization_expired');assert.deepEqual(output.performed,[]);assert.equal(mergeCalls(w.argvFile).length,0);const body=JSON.parse(readFileSync(path));assert.deepEqual(body.identity,IDENTITY);assert.equal(body.state,'refused');assert.equal(body.mac,authorizationMac((({mac,...rest})=>rest)(body),RECORD_SECRET));
+});
+
+test('修订二:同身份unknown只读对账,确认合并后才归档为可重放终态',()=>{
+ const w=workspace();const first=execute(eligible(),opts(w,{readPlatform:reader(snap(),null)}));assert.equal(first.state,'unknown');
+ const output=execute(eligible(),opts(w,{readPlatform:reader(snap({state:'MERGED'}))}));assert.equal(output.state,'merged_by_other');assert.equal(output.reason,'recovered_after_unknown');assert.deepEqual(output.performed,[]);assert.deepEqual(output.identity,IDENTITY);
+ const again=execute(eligible(),opts(w,{readPlatform:()=>{throw Error('确认后的终态只回放');}}));assert.equal(again.replayed,true);assert.equal(mergeCalls(w.argvFile).length,1);
+});
+test('修订二:意图落盘后出现STOP保留拒绝屏障且不调用远端',()=>{
+ const w=workspace();const path=join(w.logDir,executionId(PIN)+'.json');const now=Date.now;
+ let output;try{Date.now=()=>{if(existsSync(path))writeFileSync(join(w.logDir,'STOP'),'');return now();};output=execute(eligible(),opts(w,{readPlatform:reader(snap(),snap({state:'MERGED'}))}));}finally{Date.now=now;}
+ assert.equal(output.reason,'stopped');assert.deepEqual(output.performed,[]);assert.equal(mergeCalls(w.argvFile).length,0);assert.equal(JSON.parse(readFileSync(path)).state,'refused');
 });

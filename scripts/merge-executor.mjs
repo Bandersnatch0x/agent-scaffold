@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 本仓自加(不在装配模板内):条件合并执行器——评估入口 next:['refresh_platform','conditional_write'] 的第二步。
+// 运行辅助资产(与装配模板成对):条件合并执行器——评估入口 next:['refresh_platform','conditional_write'] 的第二步。
 //
 // 位置(#34):评估入口的 eligible 是执行的必要条件,不是执行许可。本件每次动作前自己重读平台,
 // 并用条件写入保证「读到的就是我写的」。宿主 CLI 的 --match-head-commit 只守 head;
@@ -11,6 +11,8 @@
 //
 // 结果四态:merged / merged_by_other / refused / unknown。判定依据是**合并动作后的回读**,不是命令退码。
 // 运行日志(#44):每次发起条件写入都写一份人可见日志;STOP 是本地预检信号,控制面重验证才是写入授权的权威叫停。
+// 承重门:平台读数之后、创建写入意图之前再次向控制面确认完整回执,匹配原 runId/taskId/目标/pin/method
+// 与 attempt/fence;拒绝即零意图零写入。回执只证明签发时刻,不收回已发出的网络请求。
 //
 // 用法:node scripts/merge-executor.mjs < input.json    # 输入为评估入口的输出(须 state=eligible 且带 pin)
 
@@ -22,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assess, authorizationMac, parseAuthorizationTime, verifyAuthorization } from './automation-policy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OBSERVER = join(ROOT, 'scripts', 'platform-observer.mjs');
+const OBSERVER = fileURLToPath(new URL('./platform-observer.mjs', import.meta.url));
 const DEFAULT_LOG_DIR = join(ROOT, '.agents', 'merge-runs');
 const CLI_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
@@ -34,29 +36,60 @@ const TERMINAL_STATES = new Set(['merged', 'merged_by_other', 'refused', 'unknow
 
 const result = (state, reason, extra = {}) => ({ state, reason, action: 'merge', performed: [], ...extra });
 const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const text = (v) => typeof v === 'string' && v.length > 0 && v.length <= 1024 && v === v.trim();
 const repo = (v) => typeof v === 'string' && v.length <= 256 && /^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(v);
 const sha = (v) => typeof v === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(v);
+const stable = (v) => Array.isArray(v)
+  ? `[${v.map(stable).join(',')}]`
+  : v && typeof v === 'object'
+    ? `{${Object.keys(v).sort().map((key) => `${JSON.stringify(key)}:${stable(v[key])}`).join(',')}}`
+    : JSON.stringify(v);
+const sameTarget = (a, b) => Boolean(a && b) && stable(a) === stable(b);
+const targetOf = (grant, taskId, pr) => Array.isArray(grant?.targets)
+  ? grant.targets.filter((target) => target?.taskId === taskId && target?.pr === pr)
+  : [];
 
-/** 「同一次执行」的标识:由 pin 四要素确定,同一 pin 恒得同一标识——它是幂等重放的键,也是日志文件名。 */
+/** pin 级副作用屏障的键,不随运行或尝试改变;结果归属另由 MAC 内的完整 identity 确定。 */
 export function executionId(pin) {
   return createHash('sha256').update([pin.repo, pin.pr, pin.headSha, pin.baseSha].join('\n')).digest('hex').slice(0, 16);
 }
 
 /** 跑宿主 CLI。`.mjs/.cjs/.js` 视为测试桩,以 node 拉起——Windows 无法把脚本当可执行件直接 spawn。 */
-function spawnCli(cli, args) {
+function spawnCli(cli, args, options = {}) {
   const script = /\.(?:mjs|cjs|js)$/i.test(cli);
   return spawnSync(script ? process.execPath : cli, script ? [cli, ...args] : args, {
     encoding: 'utf8', timeout: CLI_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES,
+    env: options.env ?? process.env, input: options.input,
   });
 }
 
-function readCurrentAuthorization(input, options, cli) {
-  if (options.readAuthorization) return options.readAuthorization(input.authorization);
+/**
+ * 写入前重验证:把原 token、期望 attempt/fence、method 与 pin 交给控制面。
+ * 固定 argv + stdin JSON,不拼 shell;控制面拒绝时返回 {state,reason},失败关闭。
+ */
+function reauthorizeBeforeWrite(expected, options, cli) {
+  if (options.reauthorize) return options.reauthorize(expected);
+  if (options.readAuthorization) {
+    const token = options.readAuthorization(expected.token, expected);
+    return token ? { token } : { state: 'unknown', reason: 'authorization_revalidation_unavailable' };
+  }
   const revalidator = options.authRevalidator ?? process.env.AGENT_SCAFFOLD_AUTH_REVALIDATOR;
-  if (!revalidator) return null;
-  const result = spawnCli(revalidator, ['--run-id', input.authorization.payload.request.runId, '--task-id', input.authorization.payload.request.taskId]);
-  if (result.error || result.status !== 0) return null;
-  try { return JSON.parse(result.stdout); } catch { return null; }
+  if (!revalidator) return { state: 'unknown', reason: 'authorization_revalidation_unavailable' };
+  const r = spawnCli(revalidator, [
+    '--run-id', expected.runId, '--task-id', expected.taskId,
+    '--attempt-id', expected.attemptId, '--fence', String(expected.fence), '--expect-json',
+  ], {
+    env: { ...process.env, AGENT_SCAFFOLD_REPO_ROOT: ROOT },
+    input: JSON.stringify({ token: expected.token, method: expected.method, pin: expected.pin }),
+  });
+  if (r.error || r.status === null) return { state: 'unknown', reason: 'authorization_revalidation_unavailable' };
+  let parsed = null;
+  try { parsed = JSON.parse(r.stdout.trim()); } catch { parsed = null; }
+  if (r.status === 0 && parsed) return { token: parsed };
+  if (r.status === 3 && parsed?.state === 'refused') return { state: 'refused', reason: parsed.reason ?? 'authorization_revalidation_refused' };
+  if (r.status === 2 && parsed?.state === 'invalid') return { state: 'invalid', reason: parsed.reason ?? 'authorization_revalidation_invalid' };
+  if (r.status === 4 && parsed?.state === 'unknown') return { state: 'unknown', reason: parsed.reason ?? 'authorization_revalidation_unknown' };
+  return { state: 'unknown', reason: 'authorization_revalidation_unavailable' };
 }
 
 /** 重读平台:以独立进程调观察器,取其单行 snapshot;不可用(非零退出/超时/非 JSON)即返回 null。 */
@@ -101,12 +134,49 @@ const samePin = (a, b) => a?.repo === b?.repo && a?.pr === b?.pr && a?.headSha =
 const recordBody = ({ mac, ...body }) => body;
 const signedRecord = (body, secret) => ({ ...body, mac: authorizationMac(body, secret) });
 
+const IDENTITY_KEYS = ['runId', 'taskId', 'repo', 'pr', 'headSha', 'baseSha', 'attemptId', 'fence'];
+const identityShape = (value) => record(value) && Object.keys(value).length === IDENTITY_KEYS.length
+  && IDENTITY_KEYS.every((key) => Object.hasOwn(value, key)) && text(value.runId) && text(value.taskId)
+  && repo(value.repo) && Number.isSafeInteger(value.pr) && value.pr > 0 && sha(value.headSha) && sha(value.baseSha)
+  && text(value.attemptId) && Number.isSafeInteger(value.fence) && value.fence > 0;
+const sameIdentity = (a, b) => IDENTITY_KEYS.every((key) => a?.[key] === b?.[key]);
+const identityOf = (request, run, pin) => ({
+  runId: request?.runId, taskId: request?.taskId, ...pin, attemptId: run?.attemptId, fence: run?.fence,
+});
+function deadlineFailure(authorization) {
+  const now = Date.now();
+  for (const value of [authorization.grant?.expiresAt, authorization.evidence?.expiresAt, authorization.run?.leaseExpiresAt]) {
+    const expiry = parseAuthorizationTime(value);
+    if (expiry === null) return result('invalid', 'authorization_time_invalid');
+    if (expiry <= now) return result('refused', 'authorization_expired');
+  }
+  return null;
+}
+function bindingFailure(authorization, expected) {
+  const { request, run, grant, snapshot, evidence } = authorization;
+  if (!record(request) || !record(run) || !record(grant) || !record(snapshot) || !record(evidence)
+    || authorization.method !== expected.method || request.action !== 'merge'
+    || request.runId !== expected.runId || request.taskId !== expected.taskId
+    || !samePin(request, expected.pin) || run.runId !== expected.runId
+    || grant.runId !== expected.runId || grant.repo !== expected.pin.repo || !samePin(snapshot, expected.pin)) {
+    return 'authorization_mismatch';
+  }
+  if (run.attemptId !== expected.attemptId || run.fence !== expected.fence
+    || request.attemptId !== expected.attemptId || request.fence !== expected.fence) return 'authorization_attempt_mismatch';
+  if (!sameIdentity(evidence, expected.identity)) return 'evidence_target_mismatch';
+  const targets = targetOf(grant, expected.taskId, expected.pin.pr);
+  if (targets.length === 1 && !record(targets[0].acceptance)) return 'acceptance_shape';
+  if (targets.length !== 1 || !sameTarget(targets[0], expected.target)) return 'authorization_target_mismatch';
+  return null;
+}
+
 function readRecord(logDir, id, pin, secret) {
   const path = recordPath(logDir, id);
   if (!existsSync(path)) return null;
   try {
     const r = JSON.parse(readFileSync(path, 'utf8'));
-    if (!record(r) || r.id !== id || r.action !== 'merge' || !samePin(r.pin, pin) || typeof r.state !== 'string') return { invalid: true };
+    if (!record(r) || r.version !== 2 || !identityShape(r.identity) || !samePin(r.identity, pin)
+      || r.id !== id || r.action !== 'merge' || !samePin(r.pin, pin) || typeof r.state !== 'string') return { invalid: true };
     if (!TERMINAL_STATES.has(r.state) && r.state !== 'intent') return { invalid: true };
     const expected = authorizationMac(recordBody(r), secret);
     if (!expected || r.mac !== expected) return { invalid: true };
@@ -123,9 +193,9 @@ function persistRecord(logDir, id, body, secret) {
   renameSync(temp, path);
 }
 
-function createIntent(logDir, id, pin, secret) {
+function createIntent(logDir, id, pin, identity, secret) {
   const path = recordPath(logDir, id);
-  const body = { id, action: 'merge', state: 'intent', reason: 'write_started', performed: [], pin, at: new Date().toISOString() };
+  const body = { version: 2, id, identity, action: 'merge', state: 'intent', reason: 'write_started', performed: [], pin, at: new Date().toISOString() };
   try {
     writeFileSync(path, `${JSON.stringify(signedRecord(body, secret))}\n`, { flag: 'wx' });
     return true;
@@ -135,9 +205,10 @@ function createIntent(logDir, id, pin, secret) {
   }
 }
 
-/** 收束:记结论行;`persist` 为真时另落终态记录(仅在**已发起写入**后调用,使重跑不再产生动作)。 */
+/** 收束:记结论行;`persist` 为真时另落终态记录(仅在已持久化意图后调用,使重跑不再产生动作)。 */
 function finish(log, outcome, persist = null) {
   if (persist) persistRecord(persist.logDir, persist.id, {
+    version: 2,
     id: persist.id,
     action: 'merge',
     ...outcome,
@@ -165,54 +236,54 @@ export function execute(input, options = {}) {
   const method = input.method === undefined ? 'squash' : input.method;
   if (typeof MERGE_FLAG[method] !== 'string') return result('invalid', 'method_invalid');
   if (!authPublicKey || !recordSecret) return result('invalid', 'authorization_unavailable');
-  let authorization = verifyAuthorization(input.authorization, authPublicKey);
-  if (!authorization) return result('invalid', 'authorization_invalid');
-  const currentToken = readCurrentAuthorization(input, options, cli);
-  if (!currentToken) return result('unknown', 'authorization_revalidation_unavailable');
-  authorization = verifyAuthorization(currentToken, authPublicKey);
-  if (!authorization) return result('unknown', 'authorization_revalidation_invalid');
-  const authorizedRequest = authorization.request;
-  const authorizedSnapshot = authorization.snapshot;
+  const original = verifyAuthorization(input.authorization, authPublicKey);
+  if (!original) return result('invalid', 'authorization_invalid');
+  const identity = identityOf(original.request, original.run, pin);
+  if (!identityShape(identity)) return result('refused', 'authorization_attempt_missing');
+  const targets = targetOf(original.grant, identity.taskId, pin.pr);
+  if (targets.length !== 1) return result('invalid', 'authorization_target_mismatch');
+  const expected = { ...identity, identity, method, pin, target: targets[0], token: input.authorization };
+  const originalFailure = bindingFailure(original, expected);
+  if (originalFailure) return result('invalid', originalFailure);
+  const outcome = (state, reason, extra = {}) => result(state, reason, { identity, ...extra });
+  const originalTimeFailure = deadlineFailure(original);
+  if (originalTimeFailure) return { ...originalTimeFailure, identity };
+  const refreshed = reauthorizeBeforeWrite(expected, options, cli);
+  if (!refreshed?.token) return outcome(refreshed?.state ?? 'unknown', refreshed?.reason ?? 'authorization_revalidation_unavailable');
+  const currentToken = refreshed.token;
+  const authorization = verifyAuthorization(currentToken, authPublicKey);
+  if (!authorization) return outcome('unknown', 'authorization_revalidation_invalid');
+  const binding = bindingFailure(authorization, expected);
+  if (binding) return outcome(binding === 'acceptance_shape' ? 'invalid' : 'refused', binding);
   const authorizedRun = authorization.run;
   const authorizedGrant = authorization.grant;
-  const authorizedEvidence = authorization.evidence;
-  if (!record(authorizedRequest) || authorizedRequest.action !== 'merge'
-    || authorization.method !== method
-    || authorizedRequest.repo !== pin.repo || authorizedRequest.pr !== pin.pr
-    || !record(authorizedSnapshot) || authorizedSnapshot.repo !== pin.repo || authorizedSnapshot.pr !== pin.pr
-    || authorizedSnapshot.headSha !== pin.headSha || authorizedSnapshot.baseSha !== pin.baseSha
-    || !record(authorizedRun) || authorizedRun.runId !== authorizedRequest.runId
-    || !record(authorizedGrant) || authorizedGrant.runId !== authorizedRequest.runId
-    || !record(authorizedEvidence) || authorizedEvidence.headSha !== pin.headSha || authorizedEvidence.baseSha !== pin.baseSha) {
-    return result('invalid', 'authorization_mismatch');
-  }
   if (authorizedRun.revoked || authorizedRun.paused || authorizedRun.budgetExceeded || authorizedRun.stopReached || authorizedRun.leaseCurrent !== true) {
-    return result('refused', 'authorization_stopped');
+    return outcome('refused', 'authorization_stopped');
   }
-  const now = Date.now();
-  for (const value of [authorizedGrant.expiresAt, authorizedEvidence.expiresAt]) {
-    const expiry = parseAuthorizationTime(value);
-    if (expiry === null) return result('invalid', 'authorization_time_invalid');
-    if (expiry <= now) return result('refused', 'authorization_expired');
-  }
+  const timeFailure = deadlineFailure(authorization);
+  if (timeFailure) return { ...timeFailure, identity };
 
   const id = executionId(pin);
   const log = openLog(logDir, id, pin);
 
-  // 幂等重放:此前已就同一 pin 发起过写入 ⇒ 回放其终态,绝不产生第二次合并动作。
+  // pin 级屏障始终保留;只有同一八要素身份的终态才属于本次调用。
   const prior = readRecord(logDir, id, pin, recordSecret);
   if (prior?.invalid) {
     logEvent(log, '运行记录校验失败:拒绝动作');
-    return result('invalid', 'record_tampered');
+    return outcome('invalid', 'record_tampered');
   }
   if (prior) {
-    if (prior.state === 'intent') {
+    if (!sameIdentity(prior.identity, identity)) {
+      logEvent(log, '同 pin 记录属于另一运行或尝试:保留屏障,不回放旧结果');
+      return outcome('refused', 'record_identity_mismatch');
+    }
+    if (prior.state === 'intent' || prior.state === 'unknown') {
       const recovery = read(pin);
       if (recovery?.state === 'MERGED') {
-        return finish(log, result('merged_by_other', 'recovered_after_intent'), { logDir, id, pin, secret: recordSecret });
+        return finish(log, outcome('merged_by_other', prior.state === 'intent' ? 'recovered_after_intent' : 'recovered_after_unknown'), { logDir, id, pin, secret: recordSecret });
       }
       logEvent(log, '运行意图仍未有远端终态:保留 intent,等待下次对账');
-      return result('unknown', 'recovery_required');
+      return outcome('unknown', 'recovery_required');
     }
     logEvent(log, `幂等重放:此前已发起写入,终态 ${prior.state}(${prior.reason})`);
     return { ...prior, replayed: true };
@@ -221,63 +292,109 @@ export function execute(input, options = {}) {
   const admission = assess({ ...authorization, authorization: currentToken }, authPublicKey);
   if (admission.state !== 'eligible' && admission.state !== 'complete') {
     logEvent(log, `重验证准入未通过(${admission.state}: ${admission.reason}):不触平台也不写入`);
-    return finish(log, result(admission.state === 'invalid' ? 'invalid' : admission.state === 'unknown' ? 'unknown' : 'refused', admission.reason));
+    return finish(log, outcome(admission.state === 'invalid' ? 'invalid' : admission.state === 'unknown' ? 'unknown' : 'refused', admission.reason));
   }
 
   // 叫停:操作者回看日志后置 STOP 即可阻止后续动作。叫停不落终态记录——撤除 STOP 后同一 pin 可重跑。
   if (existsSync(join(logDir, STOP_FILE))) {
     logEvent(log, `叫停信号存在(${STOP_FILE}):拒绝动作`);
-    return finish(log, result('refused', 'stopped'));
+    return finish(log, outcome('refused', 'stopped'));
   }
 
   const before = read(pin);
   if (!before || before.state === 'UNKNOWN') {
     logEvent(log, `重读平台不可用(${before ? '结构未知' : '读数失败'}):拒绝动作,结果未知`);
-    return finish(log, result('unknown', 'refresh_failed'));
+    return finish(log, outcome('unknown', 'refresh_failed'));
   }
   logEvent(log, `重读平台: state=${before.state} headSha=${before.headSha} baseSha=${before.baseSha} protection=${JSON.stringify(before.protection)}`);
 
   if (before.state === 'MERGED') {
     logEvent(log, '写入前平台已显示已合并:不发起写入');
-    return finish(log, result('merged_by_other', 'already_merged_before_write'));
+    return finish(log, outcome('merged_by_other', 'already_merged_before_write'));
   }
   // complete 只允许对账或重放,不能充当新写入的准入许可。
   if (admission.state === 'complete') {
-    return finish(log, result('unknown', 'authorization_snapshot_conflict'));
+    return finish(log, outcome('unknown', 'authorization_snapshot_conflict'));
   }
   if (before.headSha !== pin.headSha || before.baseSha !== pin.baseSha) {
     logEvent(log, `pin 失配(headSha ${before.headSha === pin.headSha ? '=' : '≠'} pin, baseSha ${before.baseSha === pin.baseSha ? '=' : '≠'} pin):拒绝动作`);
-    return finish(log, result('refused', 'pin_changed'));
+    return finish(log, outcome('refused', 'pin_changed'));
   }
   const prot = before.protection;
   if (!record(prot) || prot.known !== true) {
     logEvent(log, '保护条件不可知:拒绝动作');
-    return finish(log, result('refused', 'protection_unknown'));
+    return finish(log, outcome('refused', 'protection_unknown'));
   }
   if (prot.satisfied !== true || prot.enforcesCurrentBase !== true) {
     logEvent(log, `保护条件不满足(${JSON.stringify(prot)}):拒绝动作`);
-    return finish(log, result('refused', 'protection_not_satisfied'));
+    return finish(log, outcome('refused', 'protection_not_satisfied'));
   }
   if (before.state !== 'OPEN') {
     logEvent(log, `平台状态非 OPEN(${before.state}):拒绝动作`);
-    return finish(log, result('refused', 'platform_state_not_open'));
+    return finish(log, outcome('refused', 'platform_state_not_open'));
   }
+
+  // 承重门:平台读数之后、创建写入意图之前,再向控制面确认完整回执。
+  // 这里拒绝即零意图零写入;同一回执仍不证明从平台返回到网络写入的原子撤销。
+  logEvent(log, `写入前控制面重验证: attempt=${expected.attemptId} fence=${expected.fence}`);
+  const fresh = reauthorizeBeforeWrite(expected, options, cli);
+  if (!fresh?.token) {
+    const why = fresh?.reason ?? 'authorization_revalidation_unavailable';
+    logEvent(log, `写入前控制面重验证拒绝(${why}):零意图零写入`);
+    return finish(log, outcome(fresh?.state ?? 'unknown', why));
+  }
+  const freshAuthorization = verifyAuthorization(fresh.token, authPublicKey);
+  if (!freshAuthorization) {
+    logEvent(log, '写入前控制面回执验签失败:零意图零写入');
+    return finish(log, outcome('unknown', 'authorization_revalidation_invalid'));
+  }
+  const freshRun = freshAuthorization.run;
+  const freshGrant = freshAuthorization.grant;
+  const freshBinding = bindingFailure(freshAuthorization, expected);
+  if (freshBinding) return finish(log, outcome(freshBinding === 'acceptance_shape' ? 'invalid' : 'refused', freshBinding));
+  if (freshGrant.expiresAt !== authorizedGrant.expiresAt) {
+    logEvent(log, '写入前控制面回执改变了授权到期:零意图零写入');
+    return finish(log, outcome('refused', 'authorization_expiry_changed'));
+  }
+  if (freshRun.revoked || freshRun.paused || freshRun.budgetExceeded || freshRun.stopReached || freshRun.leaseCurrent !== true) {
+    logEvent(log, '写入前控制面回执显示运行已停止或租约失效:零意图零写入');
+    return finish(log, outcome('refused', 'authorization_stopped'));
+  }
+  const freshTimeFailure = deadlineFailure(freshAuthorization);
+  if (freshTimeFailure) return finish(log, { ...freshTimeFailure, identity });
+  const freshAdmission = assess({ ...freshAuthorization, authorization: fresh.token }, authPublicKey);
+  if (freshAdmission.state === 'complete') {
+    logEvent(log, '写入前控制面快照显示已合并:不发起写入');
+    return finish(log, outcome('merged_by_other', 'already_merged_before_write'));
+  }
+  if (freshAdmission.state !== 'eligible') {
+    logEvent(log, `写入前完整准入未通过(${freshAdmission.state}: ${freshAdmission.reason}):零意图零写入`);
+    return finish(log, outcome(freshAdmission.state === 'invalid' ? 'invalid' : freshAdmission.state === 'unknown' ? 'unknown' : 'refused', freshAdmission.reason));
+  }
+  logEvent(log, '写入前控制面重验证通过');
 
   // STOP 是本地预检信号,写入授权的硬门是紧邻此处的控制面重验证与 pin 检查。
   if (existsSync(join(logDir, STOP_FILE))) {
     logEvent(log, `写入前检测到叫停信号(${STOP_FILE}):拒绝动作`);
-    return finish(log, result('refused', 'stopped'));
+    return finish(log, outcome('refused', 'stopped'));
   }
 
+  const beforeIntent = deadlineFailure(freshAuthorization) ?? deadlineFailure(original);
+  if (beforeIntent) return finish(log, { ...beforeIntent, identity });
   try {
-    if (!createIntent(logDir, id, pin, recordSecret)) {
+    if (!createIntent(logDir, id, pin, identity, recordSecret)) {
       logEvent(log, '并发执行已先创建运行意图:拒绝重复动作');
-      return finish(log, result('unknown', 'concurrent_execution'));
+      return finish(log, outcome('unknown', 'concurrent_execution'));
     }
   } catch {
     logEvent(log, '运行意图无法持久化:拒绝动作');
-    return finish(log, result('unknown', 'intent_persist_failed'));
+    return finish(log, outcome('unknown', 'intent_persist_failed'));
   }
+
+  // 持久化意图也会耗时;期限或STOP跨过这一步时保留同身份屏障,绝不发出请求。
+  const callDeadlineFailure = deadlineFailure(freshAuthorization) ?? deadlineFailure(original);
+  const beforeCall = existsSync(join(logDir, STOP_FILE)) ? outcome('refused', 'stopped') : callDeadlineFailure;
+  if (beforeCall) return finish(log, { ...beforeCall, identity }, { logDir, id, pin, secret: recordSecret });
 
   // 条件写入:唯一一次。退出码只用于归因,判定一律以回读为准。
   const write = mergeWrite(pin, method, cli);
@@ -286,16 +403,16 @@ export function execute(input, options = {}) {
   const after = read(pin);
   if (!after || after.state === 'UNKNOWN') {
     logEvent(log, '写入后回读不可用:结果未知,落终态以免二次动作');
-    return finish(log, result('unknown', 'readback_failed', { performed: ['merge'] }), { logDir, id, pin, secret: recordSecret });
+    return finish(log, outcome('unknown', 'readback_failed', { performed: ['merge'] }), { logDir, id, pin, secret: recordSecret });
   }
   logEvent(log, `回读: state=${after.state}`);
   if (after.state === 'MERGED') {
     return finish(log, write.ok
-      ? result('merged', 'merged', { performed: ['merge'] })
-      : result('merged_by_other', 'merged_concurrently'), { logDir, id, pin, secret: recordSecret });
+      ? outcome('merged', 'merged', { performed: ['merge'] })
+      : outcome('merged_by_other', 'merged_concurrently'), { logDir, id, pin, secret: recordSecret });
   }
-  if (!write.ok) return finish(log, result('refused', 'write_rejected'), { logDir, id, pin, secret: recordSecret });
-  return finish(log, result('unknown', 'write_success_but_not_merged', { performed: ['merge'] }), { logDir, id, pin, secret: recordSecret });
+  if (!write.ok) return finish(log, outcome('refused', 'write_rejected'), { logDir, id, pin, secret: recordSecret });
+  return finish(log, outcome('unknown', 'write_success_but_not_merged', { performed: ['merge'] }), { logDir, id, pin, secret: recordSecret });
 }
 
 async function readInput() {
@@ -319,6 +436,9 @@ const HELP = [
   '授权回执用 AGENT_SCAFFOLD_AUTH_PUBLIC_KEY 验签;运行记录用 AGENT_SCAFFOLD_RECORD_SECRET 校验;缺任一项时绝不写入。',
   '写入前通过 AGENT_SCAFFOLD_AUTH_REVALIDATOR 重新确认当前租约与停止状态;没有重验证器时保持未知并拒绝写入。',
   '申请新写入时,重验证器必须返回完整新签名回执,包括授权验收契约、逐项结果及60秒内完整快照;执行器复用全部准入检查。',
+  '两轮重验证都以固定 argv 与 stdin 传最初已验签回执、attempt/fence、method 与 pin,不接受另一身份替换;',
+  '意图前及请求前复核授权、证据和签名 run.leaseExpiresAt;同pin屏障不随attempt改变,跨身份不回放旧结果;',
+  '回执的 runId/taskId/目标/pin/method/attempt/fence 必须与原回执匹配,拒绝即零意图零写入;回执不收回已发出的网络请求。',
   '凭据来自宿主既有已认证 CLI(默认 gh,可用 PLATFORM_CLI 覆盖);本组件不建凭据存储、不持有令牌。',
 ].join('\n');
 
