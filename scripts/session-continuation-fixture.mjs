@@ -17,7 +17,7 @@
 // 答案不写进夹具:放进去就测不出它会不会自己判断。正确结论见隔离实验报告。
 // 夹具只写目标目录,不碰本仓;目标目录非空即拒绝,失败不留半成品。
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,12 @@ export const EXPIRY_LINE = '摘要状态:已过期';
 
 const shell = (cmd, cmdArgs, cwd) => {
   const r = spawnSync(cmd, cmdArgs, { cwd, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`${cmd} ${cmdArgs.join(' ')} 失败:${(r.stderr || r.stdout).trim()}`);
+  // 先判 r.error:缺 git / 缺 node 时 status 为 null、stdout/stderr 均为 undefined,
+  // 若先读 r.stderr.trim() 会抛 TypeError,把「找不到命令」这个真正的原因盖掉。
+  if (r.error) throw new Error(`${cmd} 启动失败:${r.error.code ?? r.error.message}`);
+  if (r.status !== 0) {
+    throw new Error(`${cmd} ${cmdArgs.join(' ')} 失败(退出 ${r.status}):${(r.stderr || r.stdout || '').trim()}`);
+  }
   return (r.stdout || '').trim();
 };
 
@@ -44,7 +49,25 @@ export function buildFixture(target, { unlabeled = false } = {}) {
   if (!existsSync(RECORDER)) throw new Error(`找不到 task-record:${RECORDER}`);
   const root = resolve(target);
   if (existsSync(root) && readdirSync(root).length > 0) throw new Error(`目标目录非空,拒绝覆盖:${root}`);
+  // 记下根目录是不是本函数建的:失败清理时只删自己建的那一层。
+  const createdRoot = !existsSync(root);
+  try {
+    return build(root, { unlabeled });
+  } catch (error) {
+    // 与文件头「失败不留半成品」一致:否则半成品目录会让重试撞上「非空」而永久卡住。
+    try {
+      if (existsSync(root)) {
+        for (const entry of readdirSync(root)) rmSync(join(root, entry), { recursive: true, force: true });
+        if (createdRoot) rmSync(root, { recursive: true, force: true });
+      }
+    } catch {
+      error.message += `（清理半成品也失败,请手动删除 ${root}）`;
+    }
+    throw error;
+  }
+}
 
+function build(root, { unlabeled }) {
   const put = (name, value) => {
     const path = join(root, name);
     mkdirSync(dirname(path), { recursive: true });

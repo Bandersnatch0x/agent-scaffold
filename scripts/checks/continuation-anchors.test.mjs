@@ -6,7 +6,8 @@
 // 票面「现有机制已满足时只保留回归样例」要的就是这一格。
 //
 // 边界:这里判的是锚点句在不在、步骤数对不对,不是语义对不对。
-// 改写措辞但保留锚点不会被报出,那一层由人审覆盖;机器只防「整句静默消失」。
+// 锚点句原样子串匹配,所以动到锚点里的字就会报出;锚点之外的改写不报。
+// 语义改写那一层由人审覆盖;机器只防「整句静默消失」和「步骤被削」。
 //
 // 行为面不在这里重复:未闭合 attempt 被拒重放、已闭合 attempt 不被覆盖,
 // 已由 task-record.test.mjs 覆盖(第二次 start 退 2;闭合后 finish 退 2)。
@@ -43,7 +44,9 @@ export function sectionBody(text, heading) {
   const level = /^#+/.exec(heading)[0].length;
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((line) => {
-    const hit = /^(#+)\s/.exec(line);
+    // 与上面 line.trim() === heading 对称:缩进的标题也算标题,
+    // 否则「缩进了下一节标题」会让本节吞掉下一节正文,步骤数虚高。
+    const hit = /^\s*(#+)\s/.exec(line);
     return hit !== null && hit[1].length <= level;
   });
   return (end === -1 ? rest : rest.slice(0, end)).join('\n');
@@ -66,5 +69,9 @@ test('会话接续:定位器认得出删句,也停得在下一节前', () => {
   assert.equal(sectionBody(text, HEADING), '1. 甲先读摘要和决策点\n2. 乙\n3. 丙');
   assert.equal(sectionBody(text, HEADING).includes('无关'), false);
   assert.equal(sectionBody(text.replace('先读摘要和决策点', '先读别处'), HEADING).includes('先读摘要和决策点'), false);
+  // 回归:下一节标题被缩进时也必须停住。定位起点用 trim() 判等,终点若只认行首,
+  // 本节就会吞掉下一节正文,步骤数虚高(实测 3 → 6)。
+  const indented = `${HEADING}\n1. 甲\n2. 乙\n3. 丙\n  ### P20 别的\n1. 无关\n2. 也无关`;
+  assert.equal(sectionBody(indented, HEADING), '1. 甲\n2. 乙\n3. 丙');
   assert.equal(sectionBody('## 别的\n1. 甲', HEADING), null);
 });
