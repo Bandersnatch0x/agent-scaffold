@@ -43,7 +43,7 @@ node scripts/task-record.mjs status --root . --task .scratch/tasks/check-result
 
 忽略规则必须覆盖整个任务目录，不能只忽略 `*.json`。CLI 同时检查目录、日志及原始回执路径，并拒绝目录内已有跟踪文件，避免普通暂存操作把执行日志带进提交。取消忽略目录的反向规则同样会阻止后续操作。
 
-每一步必须声明非空且 ID 唯一的 `requirements`。`run` 把声明命令作为这些要求的共同检查器，不判断命令是否真的覆盖了自然语言要求。调用者应选择能检查这些要求的命令。
+每一步必须声明非空且 ID 唯一的 `requirements`。普通无能力绑定的 `run` 把声明命令作为这些要求的共同检查器。能力绑定步骤另须提供本次逐项观测。CLI 不判断命令是否真的覆盖了自然语言要求，调用者应选择能检查这些要求的命令。
 
 ## 命令与返回值
 
@@ -60,6 +60,7 @@ node scripts/task-record.mjs status --root . --task .scratch/tasks/check-result
 | `status` | 无 | 只读检查有效性和下一动作 |
 | `list` | `--tasks <相对父目录>` | 只读汇总直接子任务的状态和下一动作 |
 | `inspect` | `--tasks <相对父目录>` | 只读筛出异常任务并汇总已有证据和失败历史 |
+| `capability` | `--step <id> --from <expected-json>` | 只读查询独立请求作用域内的能力五态 |
 
 这些命令都需要 `--root <git-root>`；单任务命令使用 `--task <root-relative-directory>`，`list`、`inspect` 使用 `--tasks`。`start` 返回 `attemptId`、`packetDigest` 和 `packet`；`run`、`finish` 返回 `attemptId` 和 `outcome`。`status` 返回 `done`、`reconcile`、`steps` 及 `next`。每个步骤列出 `id`、`status`，已有尝试还包含 `attemptId` 与来源 `command` 或 `imported`。
 
@@ -92,6 +93,8 @@ node scripts/task-record.mjs inspect --root . --tasks .scratch/tasks
 ## 外部执行与回执
 
 没有 `command` 的步骤使用 `start`。宿主自行派发实际工作，CLI 不调用宿主。输入包只含目标、来源、关联引用、当前步骤、输入摘要、直接依赖及其 outputs/evidence 引用、最近闭合失败摘要（没有则为 `null`）、写集、输出及要求，不复制完整清单或聊天历史。依赖只包含通过的 attempt；失败上下文选择同一步最近闭合的 `failed`，不回退到更早成功结果。CLI 不跨目录跟随或验证引用来源。`packetDigest` 是排除该字段后按键排序的 JSON 摘要，新字段同样受摘要保护。
+
+有权派发者应将仓库、base/head、必要工作字节清单、准许读写和动作、完成及停止条件、数值预算固定在一个明确的合同文件中，将其声明为 `inputs` 并实际随派发交付。`sourceRef` 和 `relatedRefs` 只是引用，不自动读取来源。外部预算由宿主和协调者负责，CLI 不强制执行；宿主强制限时能力未经证实时记为 `unknown`，不得标为已通过，也不得将命令的 `command.timeoutMs` 当作外部宿主控制。
 
 需要留下宿主引用时，准备回执 JSON：
 
@@ -155,3 +158,143 @@ node --test scripts/checks/task-record.test.mjs
 ```
 
 测试通过真实 CLI 在小型临时仓库运行，覆盖连续步骤、内容失效、执行异常、回执与证据绑定以及恢复边界。仓库交付仍须另跑 `node scripts/validate.mjs`。
+
+## 按请求范围查询能力证据
+
+静态 `CAPABILITIES.json` 只声明资产、发现与依赖。其 `runtime` 必须是 `not-run`，`evidence` 必须为空。它不能保存环境运行结果，填入不存在的证据路径也不能成为通过依据。能力运行结果仍由本记录器独占，不回写名册。
+
+`verify` 或 `investigate` 步骤可选以下严格绑定。不接受额外字段，`host`、`target` 都须为完整非空结构。
+
+```json
+{
+  "capability": {
+    "id": "content-check",
+    "host": { "id": "node", "version": "v24.19.0" },
+    "target": { "id": "source.txt", "revision": "sha256:目标内容的64位小写摘要" },
+    "recipe": ".scratch/recipe.cjs",
+    "observation": ".scratch/observation.json"
+  }
+}
+```
+
+`recipe` 必须是明确列入 `inputs` 的只读文件。`observation` 必须列入 `outputs`。有 `command` 时，其 `argv` 必须包含 `recipe` 路径。配方须实际读取宿主及版本、目标标识及修订，并逐项检查要求。CLI 不判断配方是否诚实，参数中提到配方也不证明实际执行了它。
+
+命令能力尝试通过子进程环境 `TASK_RECORD_ATTEMPT_ID` 得到本次标识。CLI 覆盖该子进程变量，不改父进程环境，也不从父进程 `environmentDigest` 排除新的业务变量。标识只防误用旧观测，不是认证凭据。
+
+每次 `run` 开始前，`observation` 必须不存在。残留观测会在创建新 attempt 前拒绝执行。确认旧运行及其后代已停止后，由调用者保留旧证据并清理输出，或使用新任务和新路径。CLI 不自动删除观测。
+
+观测 JSON 必须为 `{version:1, attemptId, capabilityId, host, target, checks}`，不接受额外字段。`host` 与 `target` 必须匹配清单绑定，`attemptId` 必须为本次标识。每项 check 为 `{id, status, evidence}`，必须恰好覆盖全部 `requirements` 一次。状态保留 `passed`、`failed`、`blocked`、`unknown`、`not-run`。通过项至少有一份存在且可读的文件证据。观测、逐项证据、stdout、stderr 和 execution 都进入原有 `finished.evidence` 摘要保护。
+
+退出零但缺失、损坏、过期或缺项的观测不能通过。正常命令且观测有效时，任何非通过项都会使任务运行记录为 `failed`；能力查询仍按逐项观测保留五态，不将 `blocked`、`unknown`、`not-run` 抹成 `failed`。普通无能力绑定的命令仍沿用原行为。
+
+### 只读命令与结果
+
+```powershell
+node scripts/task-record.mjs capability --root <git-root> --task .scratch/task --step inspect --from <expected-json>
+```
+
+`expected` 是独立的本次请求，不能从查询结果补齐。字段必须恰好为以下集合。
+
+```json
+{
+  "version": 1,
+  "capabilityId": "content-check",
+  "sourceRef": "local:ticket",
+  "sourceDigest": "最近完成attempt的after.digest，64位小写SHA-256",
+  "host": { "id": "node", "version": "独立请求的实际版本" },
+  "target": { "id": "source.txt", "revision": "独立请求的目标修订" },
+  "recipeDigest": "执行时recipe输入文件字节的64位小写SHA-256"
+}
+```
+
+`sourceDigest` 是按路径排序的文件状态数组经键排序后序列化的 SHA-256，须匹配该次 `after.digest`。按实际清单与仓库文件字节独立计算，或核对实际 run 的后像后使用其摘要。不得用 HEAD 或 mtime 替代。`recipeDigest` 是配方原始字节摘要，不是整个清单摘要。请求的来源引用、宿主、版本、目标与修订须在执行前确定，不能读回观测作为断言预期。
+
+结果包含 `runtime`、`reasons`、`task`、`stepId`、`capabilityId`、`attemptId`、`source`、`binding`、`createdAt`、`finishedAt`、`sourceRef`、`sourceDigest`、`recipeDigest`、受摘要保护的 `evidence` 索引与逐项 `checks`。不存在的 attempt、来源、绑定或时间返回 `null`，不伪造运行。退出 `0` 只表示读取完成。参数或 expected 结构错误退出 `2`。
+
+| runtime | 含义 |
+| --- | --- |
+| `not-run` | 无 attempt，或正常命令有效观测的检查尚未执行 |
+| `unknown` | 损坏、未闭合、锁、stale、证据无法确认或查询期间变化 |
+| `blocked` | 请求绑定不匹配、无能力绑定、imported、local-reference 或放弃，或有效检查受阻 |
+| `failed` | 正常命令非零退出，或明确检查失败 |
+| `passed` | 当前步骤有效通过且无对账，命令与观测绑定完整，逐项全部通过且证据可读 |
+
+混合检查按 `failed`、`unknown`、`blocked`、`not-run` 的顺序保守汇总。查询只选择指定步骤的最新 attempt，最新失败、未知或未闭合不会回退旧成功。`imported` 即使原任务 `done:true`，也不成为能力通过；`local-reference` 不升级可信度。
+
+查询复用现有状态派生，重新计算当前文件与环境摘要，并比较读取前后的锁、attempt 集合、关键记录和派生视图。查询不执行清单命令、不写记录、不清锁、不自动恢复、不访问网络。稳定性检查只发现可观察变化，不保证恶意同账户并发下的原子快照，也不提供授权外部写入的 token。通过只覆盖 expected 指定的来源、宿主、版本、目标、修订和配方，不是全局认证。
+
+### 完整受控示例
+
+在新的空白临时 git 仓运行，勿在业务仓覆盖同名文件。将下面脚本保存为该仓的 `.scratch/demo.cjs`，先确保 `.scratch/` 目录存在。所有目标和输出都留在该临时仓。
+
+```javascript
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const canonical = value => Array.isArray(value) ? value.map(canonical)
+  : value && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
+    : value;
+const put = (name, value) => fs.writeFileSync(name,
+  typeof value === 'string' ? value : JSON.stringify(value));
+if (process.argv[2] === 'prepare') {
+  put('.gitignore', '.scratch/\n');
+  put('source.txt', 'expected target\n');
+  const host = { id: 'node', version: process.version };
+  const target = { id: 'source.txt', revision: 'sha256:' + hash('expected target\n') };
+  put('.scratch/recipe.cjs', `
+const fs = require('node:fs');
+const hash = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+const host = {id:'node', version:process.version};
+const target = {id:'source.txt', revision:'sha256:' + hash(fs.readFileSync('source.txt'))};
+const checks = [
+  {id:'host-version', status:host.version === ${JSON.stringify(host.version)} ? 'passed' : 'failed', evidence:['.scratch/evidence.txt']},
+  {id:'target-content', status:target.revision === ${JSON.stringify(target.revision)} ? 'passed' : 'failed', evidence:['.scratch/evidence.txt']}
+];
+fs.writeFileSync('.scratch/evidence.txt', JSON.stringify({host,target,checks}) + '\\n');
+fs.writeFileSync('.scratch/observation.json', JSON.stringify({version:1,
+  attemptId:process.env.TASK_RECORD_ATTEMPT_ID, capabilityId:'content-check', host,target,checks}));
+console.log('observed ' + process.env.TASK_RECORD_ATTEMPT_ID);
+`);
+  put('.scratch/input.json', {
+    version:1, id:'demo', goal:'检查实际版本与目标内容', sourceRef:'local:ticket', mode:'explore',
+    steps:[{id:'inspect', role:'worker', kind:'investigate', dependsOn:[],
+      inputs:['source.txt','.scratch/recipe.cjs'],
+      outputs:['.scratch/evidence.txt','.scratch/observation.json'], writePaths:[],
+      requirements:[{id:'host-version',description:'运行时版本匹配'},
+        {id:'target-content',description:'目标内容匹配'}],
+      capability:{id:'content-check',host,target,recipe:'.scratch/recipe.cjs',observation:'.scratch/observation.json'},
+      command:{argv:[process.execPath,'.scratch/recipe.cjs'],timeoutMs:5000,env:{}}}]
+  });
+} else if (process.argv[2] === 'expected') {
+  const manifest = JSON.parse(fs.readFileSync('.scratch/input.json','utf8'));
+  const step = manifest.steps[0];
+  const git = spawnSync('git', ['ls-files','-z','--cached','--others','--exclude-standard'], {encoding:'utf8'});
+  if (git.status !== 0) throw new Error(git.stderr);
+  const names = new Set(git.stdout.split('\0').filter(Boolean));
+  for (const s of manifest.steps) for (const name of [...s.inputs,...s.outputs]) names.add(name);
+  const files = [...names].sort().map(name => {
+    if (!fs.existsSync(name)) return {path:name,missing:true};
+    const bytes = fs.readFileSync(name);
+    return {path:name,bytes:bytes.length,digest:hash(bytes)};
+  });
+  put('.scratch/expected.json', {version:1,capabilityId:step.capability.id,
+    sourceRef:manifest.sourceRef,sourceDigest:hash(JSON.stringify(canonical(files))),
+    host:step.capability.host,target:step.capability.target,
+    recipeDigest:hash(fs.readFileSync(step.capability.recipe))});
+} else throw new Error('use prepare or expected');
+```
+
+在该临时仓根执行以下命令，`$recorder` 指向已核对的任务记录器绝对路径。该路径不必位于临时仓内。
+
+```powershell
+git init -q
+node .scratch/demo.cjs prepare
+node $recorder init --root . --task .scratch/task --from .scratch/input.json
+node $recorder run --root . --task .scratch/task --step inspect
+node .scratch/demo.cjs expected
+node $recorder capability --root . --task .scratch/task --step inspect --from .scratch/expected.json
+```
+
+最后返回 `runtime:"passed"`，逐项检查及证据绑定本次 attempt。示例请求从执行前清单固定作用域，再独立读取当前文件字节计算源与配方摘要，不读取 query 的结果。改动 `source.txt`、配方、观测、证据或日志后，原请求不再通过。该示例只证明本地受控命令，不证明真实宿主派发、平台身份或独立验收。

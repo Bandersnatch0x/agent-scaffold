@@ -14,7 +14,7 @@ description: Partition independent investigation or implementation work into dis
 
 ## How to use
 
-1. Define the question, partitions, dependencies, write sets, budgets, and completion evidence.
+1. Define the question, partitions, dependencies, fixed repository, task object and baseline, allowed read/write scope and actions, numeric budgets, stop conditions, and completion evidence from the existing project contract and current authorization. Workers must not add or remove required gates, review rounds, or product scope on their own.
 2. Check for shared files, state, branches, credentials, and external actions before dispatch.
 3. Run workers with the smallest context and permissions they need. A failed dispatch is not independent review.
 4. Normalize each result into facts, evidence, failures, unknowns, and recommended action.
