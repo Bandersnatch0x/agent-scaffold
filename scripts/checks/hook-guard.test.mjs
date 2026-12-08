@@ -13,8 +13,9 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, existsSy
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const REPO = join(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..');
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // 宿主配置目录名是环境事实,从模板树读出来——不写字面量(写了会命中本仓的外部名判定)。
 const HOST_ROOT = join(REPO, 'templates', 'hooks', 'host');
 const TPL = join(HOST_ROOT, readdirSync(HOST_ROOT).sort()[0]);
