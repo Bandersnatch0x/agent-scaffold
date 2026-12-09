@@ -178,7 +178,7 @@ test('metadata: 真实CRLF文件及有空格目录，实际装配输出共用规
   assert.equal(inputs.length, 38);
   const skeleton = assemble(readFileSync(join(ROOT, 'templates/skill/SKILL.md'), 'utf8'), { slots: { 'skill-name': 'sample', 'skill-description': JSON.stringify('Explain: a task.'), 'template-commit': 'a4daa2c', 'when-to-use': '- A task.', 'how-to-use': '1. Read the task.', boundaries: '- No edits.' } });
   const dest = join(output, 'assembled skeleton SKILL.md');
-  writeFileSync(dest, skeleton.replaceAll('\n', '\r\n'), { flag: 'wx' });
+  writeFileSync(dest, skeleton.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'), { flag: 'wx' });
   assert.deepEqual(parse(readFileSync(dest, 'utf8')).errors, []);
   assert.equal(parse(readFileSync(dest, 'utf8')).fields.description, 'Explain: a task.');
   const setup = createContext(ROOT, undefined, stage.config);
