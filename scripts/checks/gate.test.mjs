@@ -27,7 +27,7 @@ process.once('exit', () => {
 });
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CHECK_FLOOR, NESTED_ENV } from '../validate.mjs';
 
 const CHECKS_DIR = dirname(fileURLToPath(import.meta.url));
@@ -71,6 +71,49 @@ test('门禁端到端:满基线且零违规退 0', () => {
   assert.deepEqual(summary(r.out), { checks: CHECK_FLOOR, failures: 0, faults: 0 });
 });
 
+// ponytail: 仅在夹具子进程注入 spawn 结果，验证分支而不等待生产 720 秒超时。
+function gateWithSelfTestResult(result) {
+  const dir = face();
+  const preload = join(mkdtempSync(join(tmpdir(), 'validator-gate-spawn-')), 'spawn-result.mjs');
+  writeFileSync(preload, [
+    "import childProcess from 'node:child_process';",
+    "import { syncBuiltinESMExports } from 'node:module';",
+    `const result = ${JSON.stringify({ status: 1, signal: null, stdout: '', stderr: '', ...result })};`,
+    'const original = childProcess.spawnSync;',
+    'childProcess.spawnSync = (command, args, options) => args?.[0] === "--test"',
+    '  ? { ...result, ...(result.error ? { error: new Error(result.error) } : {}) }',
+    '  : original(command, args, options);',
+    'syncBuiltinESMExports();',
+  ].join('\n'));
+  return gate(dir, undefined, {
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(preload).href}`.trim(),
+  });
+}
+
+for (const [name, result, expected] of [
+  ['无失败行时保留末五行并排除成功与信息行', {
+    stdout: '不应保留的首行\r\n不应保留的次行\r\n  ℹ tests 0\r\n  ✔ 通过用例\r\n',
+    stderr: '  诊断三\r\n  诊断四\r\n  诊断五\r\n',
+  }, `判定件自测未全过(${CHECK_FLOOR} 支);无失败用例行,输出尾部:ℹ tests 0 / ✔ 通过用例 / 诊断三 / 诊断四 / 诊断五`],
+  ['无输出时保留空输出兜底', {},
+    `判定件自测未全过(${CHECK_FLOOR} 支);无失败用例行,输出尾部:(空)`],
+  ['超时优先报无法启动而不解析已有失败行', {
+    status: null, signal: 'SIGTERM', error: 'spawnSync ETIMEDOUT', stdout: '✖ 不应进入失败摘要\n',
+  }, '自测无法启动:spawnSync ETIMEDOUT'],
+  ['信号终止且无 error 时仍报自测未全过', {
+    status: null, signal: 'SIGTERM', stderr: '进程收到 SIGTERM\n',
+  }, `判定件自测未全过(${CHECK_FLOOR} 支);无失败用例行,输出尾部:进程收到 SIGTERM`],
+]) {
+  test(`门禁端到端:${name}`, () => {
+    const r = gateWithSelfTestResult(result);
+    assert.equal(r.status, 2, r.out);
+    assert.deepEqual(summary(r.out), { checks: CHECK_FLOOR, failures: 0, faults: 1 });
+    assert.deepEqual(r.out.trim().split(/\r?\n/), [
+      `校验器自身故障:${expected}`,
+      `${CHECK_FLOOR} checks, 0 failures, 1 faults`,
+    ]);
+  });
+}
 test('门禁端到端:有违规退 1,违规行带 kind 与修复指引', () => {
   const r = gate(
     face({
