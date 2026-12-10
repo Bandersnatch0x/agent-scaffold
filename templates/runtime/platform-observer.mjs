@@ -27,8 +27,13 @@ const THREADS_QUERY =
 const SHA_RE = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const text = (v) => typeof v === 'string' && v.length > 0 && v.length <= 1024 && v === v.trim();
 
+export function observerTimeoutMs() {
+  const timeoutMs = Number(process.env.AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS);
+  return Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
+}
+
 /** 跑一条宿主 CLI 查询。任何失败(非零退出、超时、输出超限、非 JSON)一律归一为 { ok: false }。 */
-export function runCli(args, { cli = DEFAULT_CLI, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+export function runCli(args, { cli = DEFAULT_CLI, timeoutMs = observerTimeoutMs() } = {}) {
   const r = spawnSync(cli, args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES });
   if (r.error || r.status !== 0) return { ok: false };
   try {

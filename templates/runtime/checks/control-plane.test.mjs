@@ -133,6 +133,8 @@ function setup({ grant = {}, evidence = {}, platform = {}, leaseMs = 60_000 } = 
   writePlatform(platformDir, { pr: prFixture(), ...platform });
   const env = {
     ...process.env,
+    AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS: '60000',
+    AGENT_SCAFFOLD_CHILD_TIMEOUT_MS: '120000',
     AGENT_SCAFFOLD_CONTROL_HOME: home,
     AGENT_SCAFFOLD_CONTROL_SIGNING_KEY: keyPath,
     AGENT_SCAFFOLD_REPO_ROOT: repo,

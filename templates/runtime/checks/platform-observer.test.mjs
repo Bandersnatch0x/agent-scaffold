@@ -6,7 +6,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createAuthorization } from '../automation-policy.mjs';
-import { buildSnapshot, observe, runCli } from '../platform-observer.mjs';
+import { buildSnapshot, observe, observerTimeoutMs, runCli } from '../platform-observer.mjs';
 
 const observer = fileURLToPath(new URL('../platform-observer.mjs', import.meta.url));
 const policy = fileURLToPath(new URL('../automation-policy.mjs', import.meta.url));
@@ -17,6 +17,22 @@ const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const REQUEST = { repo: 'example/repo', pr: 7 };
 const FUTURE = '2099-01-01T00:00:00.000Z';
+
+test('观察器:超时配置接受正整数毫秒且非法值回退默认值', (t) => {
+  const previous = process.env.AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS;
+    else process.env.AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS = previous;
+  });
+  process.env.AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS = '3000';
+  assert.equal(observerTimeoutMs(), 3000);
+  delete process.env.AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS;
+  assert.equal(observerTimeoutMs(), 10000);
+  for (const value of ['', ' ', '0', '-1', '1.5', 'NaN', 'Infinity', '3000ms', '9007199254740992']) {
+    process.env.AGENT_SCAFFOLD_OBSERVER_TIMEOUT_MS = value;
+    assert.equal(observerTimeoutMs(), 10000, `非法超时:${value}`);
+  }
+});
 
 const prRead = (over = {}) => ({
   ok: true,
