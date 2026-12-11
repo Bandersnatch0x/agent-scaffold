@@ -719,8 +719,12 @@ async function main() {
   if (command === 'start') return start(ctx, options['--step'], 'imported');
   if (command === 'run') return run(ctx, options['--step']);
   if (command === 'receipt') return receipt(ctx, options['--attempt'], readJson(options['--from']));
-  if (command === 'finish') return publishFinish(ctx, options['--attempt'], readJson(options['--from']));
-  return abandon(ctx, options['--attempt'], options['--reason']);
+  if (command === 'finish') {
+    const { attemptId, outcome } = publishFinish(ctx, options['--attempt'], readJson(options['--from']));
+    return { attemptId, outcome };
+  }
+  const { attemptId, outcome } = abandon(ctx, options['--attempt'], options['--reason']);
+  return { attemptId, outcome };
 }
 
 try {

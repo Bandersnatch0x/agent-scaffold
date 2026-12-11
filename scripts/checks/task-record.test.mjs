@@ -36,6 +36,40 @@ function fixture(t, steps = [step('inspect', { command: command('console.log("ch
   return { root, manifest, put, call, init };
 }
 
+for (const outcome of ['passed', 'failed']) {
+  test(`task-record: finish 标准输出仅含标识与结果，完整记录保留 ${outcome}`, { timeout: 60000 }, (t) => {
+    const f = fixture(t, [step()]); f.init();
+    const started = f.call('start', ['--step', 'inspect']);
+    f.put('.scratch/evidence.txt', 'actual evidence');
+    const report = { outcome, checks: [{ id: 'works', status: outcome, evidence: ['.scratch/evidence.txt'] }] };
+    const output = f.call('finish', ['--attempt', started.attemptId, '--from', f.put('.scratch/result.json', report)], outcome === 'passed' ? 0 : 1);
+    const saved = JSON.parse(readFileSync(join(f.root, '.scratch/task/attempts', started.attemptId, 'finished.json'), 'utf8'));
+    assert.deepEqual(saved.after.files.find(file => file.path === 'source.txt'), { path: 'source.txt', bytes: 8, digest: createHash('sha256').update('original').digest('hex') });
+    assert.equal(saved.after.digest, createHash('sha256').update(JSON.stringify(canonical(saved.after.files))).digest('hex'));
+    assert.deepEqual(saved.outputs, []);
+    assert.equal(saved.evidence[0].path, '.scratch/evidence.txt');
+    assert.deepEqual(saved.report, report);
+    assert.ok(saved.finishedAt);
+    assert.deepEqual(Object.keys(output).sort(), ['attemptId', 'outcome']);
+    assert.deepEqual(output, { attemptId: started.attemptId, outcome });
+  });
+}
+
+test('task-record: abandon 标准输出仅含标识与结果，完整记录保留', { timeout: 60000 }, (t) => {
+  const f = fixture(t, [step()]); f.init();
+  const started = f.call('start', ['--step', 'inspect']);
+  const output = f.call('abandon', ['--attempt', started.attemptId, '--reason', '确认无外部执行']);
+  const saved = JSON.parse(readFileSync(join(f.root, '.scratch/task/attempts', started.attemptId, 'finished.json'), 'utf8'));
+  assert.deepEqual(saved.after.files.find(file => file.path === 'source.txt'), { path: 'source.txt', bytes: 8, digest: createHash('sha256').update('original').digest('hex') });
+  assert.equal(saved.after.digest, createHash('sha256').update(JSON.stringify(canonical(saved.after.files))).digest('hex'));
+  assert.deepEqual(saved.outputs, []);
+  assert.deepEqual(saved.evidence, []);
+  assert.equal(saved.reason, '确认无外部执行');
+  assert.ok(saved.finishedAt);
+  assert.deepEqual(Object.keys(output).sort(), ['attemptId', 'outcome']);
+  assert.deepEqual(output, { attemptId: started.attemptId, outcome: 'abandoned' });
+});
+
 test('task-record: 单步运行保留真实日志，内容与环境变化使结果失效', { timeout: 60000 }, (t) => {
   const f = fixture(t); f.init();
   const run = f.call('run', ['--step', 'inspect']);

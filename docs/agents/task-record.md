@@ -62,7 +62,7 @@ node scripts/task-record.mjs status --root . --task .scratch/tasks/check-result
 | `inspect` | `--tasks <相对父目录>` | 只读筛出异常任务并汇总已有证据和失败历史 |
 | `capability` | `--step <id> --from <expected-json>` | 只读查询独立请求作用域内的能力五态 |
 
-这些命令都需要 `--root <git-root>`；单任务命令使用 `--task <root-relative-directory>`，`list`、`inspect` 使用 `--tasks`。`start` 返回 `attemptId`、`packetDigest` 和 `packet`；`run`、`finish` 返回 `attemptId` 和 `outcome`。`status` 返回 `done`、`reconcile`、`steps` 及 `next`。每个步骤列出 `id`、`status`，已有尝试还包含 `attemptId` 与来源 `command` 或 `imported`。
+这些命令都需要 `--root <git-root>`；单任务命令使用 `--task <root-relative-directory>`，`list`、`inspect` 使用 `--tasks`。`start` 返回 `attemptId`、`packetDigest` 和 `packet`；`run`、`finish`、`abandon` 返回 `attemptId` 和 `outcome`。`finish` 与 `abandon` 的标准输出恰好包含这两个字段，完整记录保存在 `attempts/<attemptId>/finished.json`。`status` 返回 `done`、`reconcile`、`steps` 及 `next`。每个步骤列出 `id`、`status`，已有尝试还包含 `attemptId` 与来源 `command` 或 `imported`。
 
 ```powershell
 node scripts/task-record.mjs list --root . --tasks .scratch/tasks
