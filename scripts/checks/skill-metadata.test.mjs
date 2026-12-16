@@ -1,7 +1,7 @@
 // 本仓自加:技能元数据子集及既有公开判定、装配输出的回归。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext } from '../validate.mjs';
@@ -160,11 +160,12 @@ test('metadata: 契约拒绝tab、裸CR、BOM及不支持的文档语法', async
   assert.equal(parse(document('')).fields.description, 'Explain a task.');
 });
 
-test('metadata: 真实CRLF文件及有空格目录，实际装配输出共用规则', async () => {
+test('metadata: 真实CRLF文件及有空格目录，实际装配输出共用规则', async (t) => {
   const { parseSkillFrontmatter: parse } = await import('./skill-metadata.mjs');
   const scratch = join(ROOT, '.scratch');
   mkdirSync(scratch, { recursive: true });
   const output = mkdtempSync(join(scratch, 'frontmatter with spaces '));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(item => item.isDirectory() ? walk(join(dir, item.name)) : [join(dir, item.name)]);
   const inputs = [...walk(join(ROOT, 'skills/workflow')), ...walk(join(ROOT, 'templates/stage-skills')), join(ROOT, 'skills/setup/SKILL.md'), join(ROOT, 'templates/skill/verify/SKILL.md')].filter(path => path.endsWith('SKILL.md'));
   for (const [index, path] of inputs.entries()) {
