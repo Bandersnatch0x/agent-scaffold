@@ -25,3 +25,4 @@ description: Fix a bug or add a small behavior through a failing observable test
 - Do not force a brittle test when the seam is expensive or unclear.
 - Do not weaken an assertion to match a wrong implementation.
 - Do not test private structure when a user-visible behavior is available.
+- Do not let a boundary stub drift: its behavior must come from an independent source of truth (recorded responses, dependency docs or types, or a contract test), never invented to make the test pass.

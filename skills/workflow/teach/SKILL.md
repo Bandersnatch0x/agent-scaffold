@@ -25,4 +25,5 @@ description: Explain a subsystem, change, or design decision so a new maintainer
 - Do not replace source evidence with analogy.
 - Do not copy a whole file when a focused explanation and pointers are enough.
 - Do not teach stale behavior without checking the current artifact.
+- Only cite URLs you have opened this session; an unopened link is not evidence.
 - Use `how` for a read-only investigation answer; use `teach` when a new maintainer must own or modify the subsystem.
