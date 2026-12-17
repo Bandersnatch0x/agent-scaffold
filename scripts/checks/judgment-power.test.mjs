@@ -101,7 +101,15 @@ function probe(rel, mutate, expect) {
     const r = gate();
     if (expect.check) probed.add(expect.check);
     assert.equal(r.status, expect.status, `[${rel}] 退出码不符;输出:\n${r.out}`);
-    assert.match(r.out, expect.match, `[${rel}] 未报出预期内容;输出:\n${r.out}`);
+    if (expect.check) {
+      // 判定归属到被破坏的目标文件:同文案违规若已在副本别处存在,不能替本探针背书。
+      // 配额判定的报告路径是清单里被超限的文件本身,故允许 expect.file 显式指定归属文件。
+      const file = expect.file ?? rel;
+      const own = r.out.split(/\r?\n/).filter((line) => line.startsWith(`${file}:`));
+      assert.ok(own.some((line) => expect.match.test(line)), `[${rel}] 未在本文件报出预期内容;输出:\n${r.out}`);
+    } else {
+      assert.match(r.out, expect.match, `[${rel}] 未报出预期内容;输出:\n${r.out}`);
+    }
   } finally {
     (undo ?? restore)();
   }
@@ -196,7 +204,7 @@ test('判定力:配额类 —— 超出体量上限', () => {
       writeChanged(abs, t, t.replace('16384', '100'));
       return () => writeFileSync(abs, t);
     },
-    { check: 'size-budget', status: 1, match: /budget .* bytes 超出上限 100/ },
+    { check: 'size-budget', file: 'templates/agents/AGENTS.md', status: 1, match: /budget .* bytes 超出上限 100/ },
   );
 });
 
