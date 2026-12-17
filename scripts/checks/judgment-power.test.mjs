@@ -92,16 +92,21 @@ function writeChanged(abs, before, after) {
   writeFileSync(abs, after);
 }
 
-/** 破坏 → 断言 → 还原。mutate 返回还原函数(省略则按内容还原)。 */
+/** 破坏 → 门禁 → 断言 → 还原。mutate 返回还原函数(省略则按内容还原)。 */
 function probe(rel, mutate, expect) {
   const abs = path(rel);
   const before_ = existsSync(abs) ? readFileSync(abs) : null;
-  const undo = mutate(abs) ?? (() => (before_ === null ? rmSync(abs, { force: true }) : writeFileSync(abs, before_)));
-  const r = gate();
-  undo();
-  if (expect.check) probed.add(expect.check);
-  assert.equal(r.status, expect.status, `[${rel}] 退出码不符;输出:\n${r.out}`);
-  assert.match(r.out, expect.match, `[${rel}] 未报出预期内容;输出:\n${r.out}`);
+  const restore = () => (before_ === null ? rmSync(abs, { force: true }) : writeFileSync(abs, before_));
+  let undo;
+  try {
+    undo = mutate(abs) ?? restore;
+    const r = gate();
+    if (expect.check) probed.add(expect.check);
+    assert.equal(r.status, expect.status, `[${rel}] 退出码不符;输出:\n${r.out}`);
+    assert.match(r.out, expect.match, `[${rel}] 未报出预期内容;输出:\n${r.out}`);
+  } finally {
+    (undo ?? restore)();
+  }
 }
 
 test('判定力:副本上的门禁自身无故障(基准)', () => {
