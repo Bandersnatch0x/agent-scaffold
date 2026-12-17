@@ -27,7 +27,7 @@ process.once('exit', () => {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CHECK_FLOOR, NESTED_ENV } from '../validate.mjs';
+import { CHECK_FLOOR, NESTED_ENV, listChecks } from '../validate.mjs';
 
 const CHECKS_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO = join(CHECKS_DIR, '..', '..');
@@ -83,6 +83,15 @@ function gate() {
 
 const path = (rel) => join(COPY, rel);
 
+// 探针覆盖集合:每个 probe 在断言前登记 expect.check,末尾与 listChecks() 的真实判定面比较。
+const probed = new Set();
+
+/** 写回破坏后的文本;替换没有改变字节说明锚点漂移或副本基线已脏,先失败,免得门禁假通过。 */
+function writeChanged(abs, before, after) {
+  assert.notEqual(after, before, `[${abs}] 破坏未改变副本字节:锚点漂移或基线已脏`);
+  writeFileSync(abs, after);
+}
+
 /** 破坏 → 断言 → 还原。mutate 返回还原函数(省略则按内容还原)。 */
 function probe(rel, mutate, expect) {
   const abs = path(rel);
@@ -90,6 +99,7 @@ function probe(rel, mutate, expect) {
   const undo = mutate(abs) ?? (() => (before_ === null ? rmSync(abs, { force: true }) : writeFileSync(abs, before_)));
   const r = gate();
   undo();
+  if (expect.check) probed.add(expect.check);
   assert.equal(r.status, expect.status, `[${rel}] 退出码不符;输出:\n${r.out}`);
   assert.match(r.out, expect.match, `[${rel}] 未报出预期内容;输出:\n${r.out}`);
 }
@@ -108,10 +118,10 @@ test('判定力:登记类 —— 未登记槽位', () => {
     'templates/agents/AGENTS.md',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, t.replace('## 门禁', '{{ghost-slot}}\n## 门禁'));
+      writeChanged(abs, t, t.replace('## 门禁', '{{ghost-slot}}\n## 门禁'));
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: /registry 使用了未在 templates\/agents\/SLOTS\.md 登记的槽位/ },
+    { check: 'registry-consistency', status: 1, match: /registry 使用了未在 templates\/agents\/SLOTS\.md 登记的槽位/ },
   );
 });
 
@@ -120,10 +130,10 @@ test('判定力:结构类 —— 可选段未配对', () => {
     'templates/agents/dev-workflow.md',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, t.replace('\n## ', '\n<!-- 可选段:测试 开 -->\n## '));
+      writeChanged(abs, t, t.replace('\n## ', '\n<!-- 可选段:测试 开 -->\n## '));
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: /structural 可选段「测试」开启后未关闭/ },
+    { check: 'optional-sections', status: 1, match: /structural 可选段「测试」开启后未关闭/ },
   );
 });
 
@@ -132,10 +142,10 @@ test('判定力:结构类 —— 文件尾缺换行', () => {
     'docs/agents/dev-workflow.md',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, t.replace(/\n+$/, ''));
+      writeChanged(abs, t, t.replace(/\n+$/, ''));
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: /structural 文件不以换行结尾/ },
+    { check: 'tail-newline', status: 1, match: /structural 文件不以换行结尾/ },
   );
 });
 
@@ -144,10 +154,10 @@ test('判定力:结构类 —— 仓内相对死链', () => {
     'docs/agents/dev-workflow.md',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, `${t}\n[死链](nowhere-here.md)\n`);
+      writeChanged(abs, t, `${t}\n[死链](nowhere-here.md)\n`);
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: /structural 相对链接目标不存在:nowhere-here\.md/ },
+    { check: 'dead-link', status: 1, match: /structural 相对链接目标不存在:nowhere-here\.md/ },
   );
 });
 
@@ -156,10 +166,10 @@ test('判定力:结构类 —— JSON 不可解析', () => {
     'templates/plugin/.claude-plugin/plugin.json',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, t.replace('{', '{\n  "broken": ,'));
+      writeChanged(abs, t, t.replace('{', '{\n  "broken": ,'));
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: /structural JSON 解析失败/ },
+    { check: 'json-parse', status: 1, match: /structural JSON 解析失败/ },
   );
 });
 
@@ -168,10 +178,10 @@ test('判定力:词汇类 —— 外部名词根(词根从词根表现取)', () 
     'templates/skill/SKILL.md',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, t.replace('\n#', `\n这里提到 ${FORBIDDEN_ROOT} 产品\n#`));
+      writeChanged(abs, t, t.replace('\n#', `\n这里提到 ${FORBIDDEN_ROOT} 产品\n#`));
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: new RegExp(`lexical 命中禁用词根「${FORBIDDEN_ROOT}」`) },
+    { check: 'forbidden-words', status: 1, match: new RegExp(`lexical 命中禁用词根「${FORBIDDEN_ROOT}」`) },
   );
 });
 
@@ -180,10 +190,10 @@ test('判定力:配额类 —— 超出体量上限', () => {
     'scripts/doc-budgets.json',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, t.replace('16384', '100'));
+      writeChanged(abs, t, t.replace('16384', '100'));
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: /budget .* bytes 超出上限 100/ },
+    { check: 'size-budget', status: 1, match: /budget .* bytes 超出上限 100/ },
   );
 });
 
@@ -192,10 +202,10 @@ test('判定力:归属类 —— 印章行与自身路径不一致', () => {
     'templates/agents/AGENTS.md',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, t.replace('agent-scaffold/templates/agents/AGENTS.md@', 'agent-scaffold/templates/agents/WRONG.md@'));
+      writeChanged(abs, t, t.replace('agent-scaffold/templates/agents/AGENTS.md@', 'agent-scaffold/templates/agents/WRONG.md@'));
       return () => writeFileSync(abs, t);
     },
-    { status: 1, match: /ownership 印章行与自身路径不一致/ },
+    { check: 'stamp', status: 1, match: /ownership 印章行与自身路径不一致/ },
   );
 });
 
@@ -203,10 +213,11 @@ test('判定力:归属类 —— 新模板未归入印章面', () => {
   probe(
     'templates/agents/newcomer.md',
     (abs) => {
+      assert.ok(!existsSync(abs), `[${abs}] 基线已存在,新模板探针失去意义`);
       writeFileSync(abs, '# 新模板块\n');
       return () => rmSync(abs, { force: true });
     },
-    { status: 1, match: /ownership 新模板未归入印章面或豁免面/ },
+    { check: 'stamp', status: 1, match: /ownership 新模板未归入印章面或豁免面/ },
   );
 });
 
@@ -214,11 +225,103 @@ test('判定力:归属类 —— 新文件不属于任何已声明集合', () =>
   probe(
     'stray-dir/note.md',
     (abs) => {
+      assert.ok(!existsSync(abs), `[${abs}] 基线已存在,未归类文件探针失去意义`);
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, '# 未归类\n');
       return () => rmSync(path('stray-dir'), { recursive: true, force: true });
     },
-    { status: 1, match: /ownership 不属于任何已声明集合/ },
+    { check: 'declared-set', status: 1, match: /ownership 不属于任何已声明集合/ },
+  );
+});
+
+test('判定力:结构类 —— 实例独有的节未标注来源', () => {
+  probe(
+    'docs/agents/dev-workflow.md',
+    (abs) => {
+      const t = readFileSync(abs, 'utf8');
+      const marker = '## 探针无源节';
+      assert.ok(!t.includes(marker), `[${abs}] 基线已含探针节,夹具失去意义`);
+      writeChanged(abs, t, `${t}\n${marker}\n\n探针正文。\n`);
+      return () => writeFileSync(abs, t);
+    },
+    { check: 'agents-parity', status: 1, match: /structural 实例独有的节「## 探针无源节」未就近标注/ },
+  );
+});
+
+test('判定力:结构类 —— 工作流动作未钉全 SHA', () => {
+  probe(
+    '.github/workflows/gate.yml',
+    (abs) => {
+      const t = readFileSync(abs, 'utf8');
+      writeChanged(abs, t, t.replace(/^(.*uses:.*?)@[0-9a-f]{40}/m, '$1@v7'));
+      return () => writeFileSync(abs, t);
+    },
+    { check: 'ci-hygiene', status: 1, match: /structural 动作未钉全 SHA/ },
+  );
+});
+
+test('判定力:结构类 —— 工作流技能缺必备节', () => {
+  probe(
+    'skills/workflow/how/SKILL.md',
+    (abs) => {
+      const t = readFileSync(abs, 'utf8');
+      writeChanged(abs, t, t.replace(/^## Boundaries(?=\r?$)/m, '## Boundary'));
+      return () => writeFileSync(abs, t);
+    },
+    { check: 'native-workflow-pack', status: 1, match: /structural Missing section: Boundaries\./ },
+  );
+});
+
+test('判定力:登记类 —— README 阶段技能索引缺项', () => {
+  probe(
+    'README.md',
+    (abs) => {
+      const t = readFileSync(abs, 'utf8');
+      const link = '[chart](templates/stage-skills/chart/SKILL.md)';
+      writeChanged(abs, t, t.replaceAll(link, 'chart'));
+      return () => writeFileSync(abs, t);
+    },
+    { check: 'readme-skill-list', status: 1, match: /registry 阶段技能 chart 没列进阶段技能索引/ },
+  );
+});
+
+test('判定力:词汇类 —— 疑似密钥', () => {
+  // 令牌在运行时拼接,避免本测试文件自身命中密钥判定。
+  const token = ['AKIA', '0123456789ABCDEF'].join('');
+  probe(
+    'templates/skill/SKILL.md',
+    (abs) => {
+      const t = readFileSync(abs, 'utf8');
+      assert.ok(!t.includes(token), `[${abs}] 基线已含探针令牌,夹具失去意义`);
+      writeChanged(abs, t, `${t}\n${token}\n`);
+      return () => writeFileSync(abs, t);
+    },
+    { check: 'secrets', status: 1, match: /lexical 疑似密钥/ },
+  );
+});
+
+test('判定力:结构类 —— 壳脚本含 CR', () => {
+  probe(
+    'templates/hooks/git/pre-commit',
+    (abs) => {
+      const t = readFileSync(abs, 'utf8');
+      assert.ok(!t.includes('\r'), `[${abs}] 基线已含 CR,壳脚本 LF 探针失去意义`);
+      writeChanged(abs, t, t.replace(/\n/g, '\r\n'));
+      return () => writeFileSync(abs, t);
+    },
+    { check: 'shell-lf', status: 1, match: /structural 壳脚本含 CR/ },
+  );
+});
+
+test('判定力:结构类 —— 技能 name 与目录名不一致', () => {
+  probe(
+    'templates/stage-skills/build/SKILL.md',
+    (abs) => {
+      const t = readFileSync(abs, 'utf8');
+      writeChanged(abs, t, t.replace(/^name: build(?=\r?$)/m, 'name: build-probe'));
+      return () => writeFileSync(abs, t);
+    },
+    { check: 'skill-frontmatter', status: 1, match: /structural name「build-probe」与目录名不一致/ },
   );
 });
 
@@ -256,9 +359,14 @@ test('判定力:失败安全 —— 判定件自测未全过', () => {
     'scripts/checks/budget.test.mjs',
     (abs) => {
       const t = readFileSync(abs, 'utf8');
-      writeFileSync(abs, `${t}\nimport { test as t2 } from 'node:test';\nt2('故意挂', () => { throw new Error('x'); });\n`);
+      writeChanged(abs, t, `${t}\nimport { test as t2 } from 'node:test';\nt2('故意挂', () => { throw new Error('x'); });\n`);
       return () => writeFileSync(abs, t);
     },
     { status: 2, match: /校验器自身故障:判定件自测未全过/ },
   );
+});
+
+test('判定力:探针覆盖集合与真实判定面一致', async () => {
+  const actual = (await listChecks(join(REPO, 'scripts', 'checks'))).map(({ id }) => id).sort();
+  assert.deepEqual([...probed].sort(), actual, '探针集合须与 listChecks() 的判定 ID 集合逐一相等');
 });
