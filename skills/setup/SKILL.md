@@ -38,7 +38,7 @@ Every subcommand follows this sequence.
 - Do not write unapproved changes or silently overwrite user-authored files.
 - Collision drafts must include absorbed and unabsorbed item lists with reasons.
 - Existing project files must be tracked and clean before an assembly write.
-- Before writing, inspect the destination and each existing ancestor for a symbolic link or Windows directory junction. If you find one, stop the file batch and report its exact path. Do not follow or remove the link or change its target. If you cannot tell whether a path is a junction, stop and report that limit.
+- Before writing, inspect the target repository root and each existing path component below it through the destination for symbolic links or Windows directory junctions. If you find one, stop the file batch and report its exact path. Do not follow or remove the link or change its target. If you cannot determine whether a checked path is a symbolic link or a directory junction, stop and report that limit.
 - A stamped file has three states. The current stamp is no-op, an old stamp reports a diff and stops, and a `+dirty` stamp requires a new approved diff.
 - An unstamped file follows the collision-draft path.
 - `CLAUDE.md` containing only `@AGENTS.md` is a thin-reference exception. Substantive content still requires its own diff.
