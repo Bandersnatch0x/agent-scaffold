@@ -83,7 +83,6 @@ function gate() {
 
 const path = (rel) => join(COPY, rel);
 
-// 探针覆盖集合:每个 probe 在断言前登记 expect.check,末尾与 listChecks() 的真实判定面比较。
 const probed = new Set();
 
 /** 写回破坏后的文本;替换没有改变字节说明锚点漂移或副本基线已脏,先失败,免得门禁假通过。 */
@@ -92,7 +91,6 @@ function writeChanged(abs, before, after) {
   writeFileSync(abs, after);
 }
 
-/** 破坏 → 门禁 → 断言 → 还原。mutate 返回还原函数(省略则按内容还原)。 */
 function probe(rel, mutate, expect) {
   const abs = path(rel);
   const before_ = existsSync(abs) ? readFileSync(abs) : null;
