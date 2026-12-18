@@ -821,10 +821,27 @@ try:
             handles[role] = handle
             identity['initial'] = state(role)
     clause = ' OR '.join('ProcessId = ' + str(x['pid']) for x in identities.values())
-    with (outdir / 'identities.stdout.bin').open('xb') as out, (outdir / 'identities.stderr.bin').open('xb') as err:
-        query = subprocess.run([c['powershell'], '-NoLogo', '-NoProfile', '-NonInteractive', '-File', c['query'], clause], stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=25)
-    assert query.returncode == 0
-    cim = json.loads((outdir / 'identities.stdout.bin').read_bytes().decode('utf-8-sig'))
+    if c.get('delayFirstQuery'):
+        os.environ['TASK_RECORD_TEST_CIM_DELAY_MARKER'] = str(outdir / 'cim-first-query.marker')
+    query_attempts = []
+    cim = None
+    for attempt in range(1, 3):
+        stdout_path = outdir / f'identities.attempt-{attempt}.stdout.bin'
+        stderr_path = outdir / f'identities.attempt-{attempt}.stderr.bin'
+        try:
+            with stdout_path.open('xb') as out, stderr_path.open('xb') as err:
+                query = subprocess.run([c['powershell'], '-NoLogo', '-NoProfile', '-NonInteractive', '-File', c['query'], clause], stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=25)
+        except subprocess.TimeoutExpired as error:
+            query_attempts.append({'attempt': attempt, 'timeout': True, 'error': repr(error), 'stdout': str(stdout_path), 'stderr': str(stderr_path)})
+            continue
+        query_attempts.append({'attempt': attempt, 'timeout': False, 'returncode': query.returncode, 'stdout': str(stdout_path), 'stderr': str(stderr_path)})
+        if query.returncode != 0:
+            raise RuntimeError(f'PowerShell/CIM 查询第 {attempt} 次退出 {query.returncode}; stderr={stderr_path}')
+        cim = json.loads(stdout_path.read_bytes().decode('utf-8-sig'))
+        break
+    report['queryAttempts'] = query_attempts
+    if cim is None:
+        raise RuntimeError(f'PowerShell/CIM 查询连续 {len(query_attempts)} 次超时; stdout/stderr 文件见 queryAttempts')
     assert len(cim) == len(identities)
     for role, identity in identities.items():
         actual = next(x for x in cim if x['ProcessId'] == identity['pid'])
@@ -928,11 +945,15 @@ setTimeout(() => { emit('safety-expiry'); process.exit(0); }, 600000);
 `;
 const windowsCancellationQuery = String.raw`param([string]$Filter)
 $ErrorActionPreference = 'Stop'
+if ($env:TASK_RECORD_TEST_CIM_DELAY_MARKER -and -not (Test-Path $env:TASK_RECORD_TEST_CIM_DELAY_MARKER)) {
+  New-Item -ItemType File -Path $env:TASK_RECORD_TEST_CIM_DELAY_MARKER | Out-Null
+  Start-Sleep -Seconds 26
+}
 $rows = @(Get-CimInstance Win32_Process -Filter $Filter | Select-Object ProcessId, ParentProcessId, @{Name='CreationDate';Expression={$_.CreationDate.ToUniversalTime().ToString('o')}}, CommandLine, ExecutablePath)
 ConvertTo-Json -InputObject $rows -Depth 5 -Compress
 `;
 
-function windowsCancellationFixture(t, mode) {
+function windowsCancellationFixture(t, mode, { delayFirstQuery = false } = {}) {
   const f = fixture(t);
   const token = createHash('sha256').update(f.root).digest('hex').slice(0, 32);
   const tree = f.put('.scratch/windows-cancellation-tree.cjs', windowsCancellationTree);
@@ -943,7 +964,7 @@ function windowsCancellationFixture(t, mode) {
   const system = join(process.env.SystemRoot ?? 'C:/Windows', 'System32');
   const result = spawnSync('python', ['-I', '-B', '-c', windowsCancellationObserver], {
     cwd: f.root,
-    input: JSON.stringify({ mode, root: f.root, node: process.execPath, cli, tree, query, token, powershell: join(system, 'WindowsPowerShell/v1.0/powershell.exe'), taskkill: join(system, 'taskkill.exe') }),
+    input: JSON.stringify({ mode, root: f.root, node: process.execPath, cli, tree, query, token, delayFirstQuery, powershell: join(system, 'WindowsPowerShell/v1.0/powershell.exe'), taskkill: join(system, 'taskkill.exe') }),
     encoding: 'utf8', timeout: 180000, maxBuffer: 4 * 1024 * 1024,
   });
   assert.equal(result.status, 0, `${mode}: ${result.error?.message ?? ''}\n${result.stdout}\n${result.stderr}`);
@@ -954,10 +975,15 @@ function windowsCancellationFixture(t, mode) {
   assert.equal(observed.checks.exactOwnedTarget, true);
   assert.equal(observed.checks.uncertaintyPreserved, true);
   assert.deepEqual(observed.cleanupActions, []);
+  if (delayFirstQuery) {
+    assert.equal(observed.queryAttempts.length, 2);
+    assert.equal(observed.queryAttempts[0].timeout, true);
+    assert.equal(observed.queryAttempts[1].returncode, 0);
+  }
 }
 
 test('task-record: Windows 超时取消三代且哨兵存活，未知不闭合', { skip: process.platform !== 'win32', timeout: 240000 }, t => {
-  windowsCancellationFixture(t, 'timeout');
+  windowsCancellationFixture(t, 'timeout', { delayFirstQuery: true });
 });
 
 test('task-record: Windows CLI 中断后独立监护取消三代且不误杀哨兵', { skip: process.platform !== 'win32', timeout: 240000 }, t => {
