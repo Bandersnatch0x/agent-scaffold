@@ -71,7 +71,7 @@ test('门禁端到端:满基线且零违规退 0', () => {
   assert.deepEqual(summary(r.out), { checks: CHECK_FLOOR, failures: 0, faults: 0 });
 });
 
-// ponytail: 仅在夹具子进程注入 spawn 结果，验证分支而不等待生产 720 秒超时。
+// ponytail: 仅在夹具子进程注入 spawn 结果，验证分支而不等待生产 timeout。
 function gateWithSelfTestResult(result) {
   const dir = face();
   const preload = join(mkdtempSync(join(tmpdir(), 'validator-gate-spawn-')), 'spawn-result.mjs');
@@ -81,7 +81,7 @@ function gateWithSelfTestResult(result) {
     `const result = ${JSON.stringify({ status: 1, signal: null, stdout: '', stderr: '', ...result })};`,
     'const original = childProcess.spawnSync;',
     'childProcess.spawnSync = (command, args, options) => args?.[0] === "--test"',
-    '  ? { ...result, ...(result.error ? { error: new Error(result.error) } : {}) }',
+    '  ? { ...result, ...(result.error ? { error: Object.assign(new Error(result.error), result.errorCode ? { code: result.errorCode } : {}) } : {}) }',
     '  : original(command, args, options);',
     'syncBuiltinESMExports();',
   ].join('\n'));
@@ -91,16 +91,23 @@ function gateWithSelfTestResult(result) {
 }
 
 for (const [name, result, expected] of [
+  ['ETIMEDOUT 明确报告自测超时', {
+    status: null, signal: 'SIGTERM', error: 'spawnSync ETIMEDOUT', errorCode: 'ETIMEDOUT',
+    stdout: '✖ 不应把部分输出作为完成的测试失败摘要\n',
+  }, '自测超时(ETIMEDOUT):spawnSync ETIMEDOUT'],
+  ['ENOENT 明确报告自测启动失败', {
+    status: null, signal: null, error: 'spawnSync ENOENT', errorCode: 'ENOENT',
+  }, '自测启动失败(ENOENT):spawnSync ENOENT'],
+  ['子进程测试失败保留真实失败摘要', {
+    status: 1, stdout: '✖ observed-test-failure\n', stderr: 'failed details\n',
+  }, `判定件自测未全过(${CHECK_FLOOR} 支);✖ observed-test-failure`],
   ['无失败行时保留末五行并排除成功与信息行', {
     stdout: '不应保留的首行\r\n不应保留的次行\r\n  ℹ tests 0\r\n  ✔ 通过用例\r\n',
     stderr: '  诊断三\r\n  诊断四\r\n  诊断五\r\n',
   }, `判定件自测未全过(${CHECK_FLOOR} 支);无失败用例行,输出尾部:ℹ tests 0 / ✔ 通过用例 / 诊断三 / 诊断四 / 诊断五`],
   ['无输出时保留空输出兜底', {},
     `判定件自测未全过(${CHECK_FLOOR} 支);无失败用例行,输出尾部:(空)`],
-  ['超时优先报无法启动而不解析已有失败行', {
-    status: null, signal: 'SIGTERM', error: 'spawnSync ETIMEDOUT', stdout: '✖ 不应进入失败摘要\n',
-  }, '自测无法启动:spawnSync ETIMEDOUT'],
-  ['信号终止且无 error 时仍报自测未全过', {
+  ['进程被信号终止且无 spawn error 时归类为测试运行失败', {
     status: null, signal: 'SIGTERM', stderr: '进程收到 SIGTERM\n',
   }, `判定件自测未全过(${CHECK_FLOOR} 支);无失败用例行,输出尾部:进程收到 SIGTERM`],
 ]) {

@@ -208,12 +208,14 @@ export function runSelfTests(checksDir = CHECKS_DIR) {
     {
       cwd: ROOT,
       encoding: 'utf8',
-      timeout: 720_000,
+      timeout: 1_800_000,
       env: selfTestEnv(),
     },
   );
   if (r.error) {
-    faults.push(`校验器自身故障:自测无法启动:${r.error.message}`);
+    faults.push(r.error.code === 'ETIMEDOUT'
+      ? `校验器自身故障:自测超时(ETIMEDOUT):${r.error.message}`
+      : `校验器自身故障:自测启动失败(${r.error.code ?? '未知'}):${r.error.message}`);
     return { ran: testFiles.length, faults };
   }
   if (r.status !== 0) {
