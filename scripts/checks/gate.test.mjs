@@ -71,7 +71,6 @@ test('门禁端到端:满基线且零违规退 0', () => {
   assert.deepEqual(summary(r.out), { checks: CHECK_FLOOR, failures: 0, faults: 0 });
 });
 
-// ponytail: 仅在夹具子进程注入 spawn 结果，验证分支而不等待生产 timeout。
 function gateWithSelfTestResult(result) {
   const dir = face();
   const preload = join(mkdtempSync(join(tmpdir(), 'validator-gate-spawn-')), 'spawn-result.mjs');
