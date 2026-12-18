@@ -1,3 +1,7 @@
 {
-  "templates/agents/AGENTS.md": 16384
+  "templates/agents/AGENTS.md": 16384,
+  "templates/agents/execution.md": 41984,
+  "templates/agents/dev-workflow.md": 19456,
+  "skills/workflow/SKILL.md": 7168,
+  "skills/workflow/code-review/SKILL.md": 10240
 }
