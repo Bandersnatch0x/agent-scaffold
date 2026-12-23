@@ -162,10 +162,9 @@
 
 ### P19 会话接续
 
-1. 从当前项目的指定会话、任务票、报告和分支恢复意图,先读摘要和决策点;不扫描无关项目或他人的会话。
-2. 对照当前文件、提交、票和外部回执区分已完成、已变更与待做。不要重做证据充分且仍有效的完成项,也不要把旧自报直接当证明。
-3. 恢复授权、暂停状态及预算,给出真正的继续位置并路由。必要能力缺失时明确说明,不伪造旧进程仍活着。
-
+1. 从当前项目的指定会话、任务票、报告和分支恢复意图,先读摘要和决策点;不扫描无关项目或他人的会话。对照当前文件、提交、票和外部回执区分已完成、已变更与待做;不要重做证据充分且仍有效的完成项,也不要把旧自报直接当证明。
+2. receipt schema、写责和维护时机：version 1 最小 JSON 样例为 `{"version":1,"taskPath":".scratch/tasks/<task>","ticketPath":".agents/<topic>/issues/<NN-slug>.md","reportPath":".agents/<topic>/report.md","phase":"implement","owner":"<coordinator-role>","expectedHead":"<40-character-commit-sha>"}`。首次创建由唯一协调者负责；任务绑定、交接、phase/HEAD 改变由同一协调者手工更新，worker 不写指针。taskPath 指 manifest/attempts 目录；票据 Status 未关闭且 sourceRef 与 manifest 一致。next 由 task-record 派生，不存 receipt。
+3. 新会话只读运行 `node scripts/session-continuation.mjs check --root .`；无 receipt 时退出非零，依第 2 步手工创建后复查。关闭票、phase/task-record、HEAD/dirty、缺记录或 unfinished attempt 冲突时返回 unknown/reconcile，不猜、不执行。`.agents` 指针由操作者保留；完成/放弃或清理 task 前协调者保存报告并清除或更新指针。清理 `.scratch/tasks/<task>` 后旧 receipt 只能报 missing/unknown。工具不自动删除本机/worktree 数据。必要能力缺失时明确说明，不伪造旧进程仍活着。
 ### P20 安全暂停
 
 1. 停止新派发,通知已启动任务在原子边界返回;不得为暂停额外推送、合并或部署。

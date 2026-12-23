@@ -9,6 +9,7 @@
 - 票据路由：本仓开发票据落本地 `.agents/<主题>/issues/`；开票、读票、记录与关票按 `docs/agents/issue-tracker.md` 办；规格与设计地图仍走远端议题。
 - 决策落点：设计地图及原票的已确认决议；开工先读术语表 `CONTEXT.md`，新术语确认后即写入。
 - 本仓开发任务先读 `.agents/skills/agent-workflow/SKILL.md`；该本地入口缺失时报告未装配，按 `docs/agents/execution.md` 对应配方手工执行。本仓阶段出口、票据、审批与门禁约束继续生效。
+- 长对话接续或新会话开工时，先查看已忽略的 `.agents/continuation/current.json`；存在时只读运行 `node scripts/session-continuation.mjs check --root .`，核实 task、ticket、report 与派生 next。缺失、`unknown`、冲突或非零退出时不得给可执行建议，按 P19/P20 对照票、attempt 和 Git 状态人工对账。无 receipt 时不猜当前任务。首次接续按 `docs/agents/execution.md` P19 手工创建 receipt。
 - 子树规则：模板树见 `templates/AGENTS.md`，门禁树见 `scripts/AGENTS.md`（本文件仍是自足正文，子树只写差异）。
 - **离线边界**：设计地图与规格只住远端议题（仓内不建副本）；离线时上述两处不可达，需联网用 `gh` 取。仓内可自足的部分只有指令、工作流、本地票据惯例与门禁。
 

@@ -13,7 +13,8 @@ const PHASES = new Set(['investigate', 'implement', 'verify', 'handoff', 'blocke
 const NEXT_ACTIONS = new Set(['run', 'start', 'finish', 'reconcile', 'inspect', 'review', 'external', 'done']);
 
 const text = value => typeof value === 'string' && value.length > 0 && value === value.trim();
-const relativePath = value => text(value) && !path.posix.isAbsolute(value) && value.split('/').every(part => part && part !== '.' && part !== '..');
+const relativePath = value => text(value) && !value.includes('\\') && !path.posix.isAbsolute(value) && !path.win32.isAbsolute(value)
+  && !/^[A-Za-z]:/.test(value) && value.split('/').every(part => part && part !== '.' && part !== '..');
 const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
   && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
@@ -26,9 +27,14 @@ function readRegular(root, relative, label, { directory = false } = {}) {
   const absolute = path.resolve(root, relative);
   if (!absolute.toLowerCase().startsWith(`${root.toLowerCase()}${path.sep}`)) return { error: `${label} 越出仓库` };
   let current = absolute;
-  while (!fs.existsSync(current)) current = path.dirname(current);
+  while (!fs.existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) return { error: `${label} 路径祖先不存在` };
+    current = parent;
+  }
   for (let parent = current; parent !== root; parent = path.dirname(parent)) {
     if (fs.lstatSync(parent).isSymbolicLink()) return { error: `${label} 含符号链接祖先` };
+    if (path.dirname(parent) === parent && parent !== root) return { error: `${label} 祖先遍历越出仓库` };
   }
   if (!fs.existsSync(absolute)) return { error: `${label} 不存在: ${relative}` };
   const stat = fs.lstatSync(absolute);
@@ -37,7 +43,7 @@ function readRegular(root, relative, label, { directory = false } = {}) {
 }
 
 function git(root, args) {
-  const run = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: 10000, maxBuffer: 2 * 1024 * 1024 });
+  const run = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: 10000, maxBuffer: 2 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
   if (run.error || run.status !== 0) throw new Error(`git ${args.join(' ')} 失败: ${run.error?.message ?? run.stderr.trim()}`);
   return run.stdout.trim();
 }
@@ -54,15 +60,6 @@ function validateReceipt(value) {
   return value;
 }
 
-function findTasks(root) {
-  const base = path.join(root, '.scratch', 'tasks');
-  if (!fs.existsSync(base)) return [];
-  if (!fs.lstatSync(base).isDirectory() || fs.lstatSync(base).isSymbolicLink()) throw new Error('任务目录无效');
-  return fs.readdirSync(base, { withFileTypes: true }).filter(entry => entry.isDirectory() && !entry.isSymbolicLink())
-    .map(entry => `.scratch/tasks/${entry.name}`)
-    .filter(task => fs.existsSync(path.join(root, task, 'manifest.json')));
-}
-
 function readTaskStatus(root, taskPath) {
   const run = spawnSync(process.execPath, [TASK_RECORD, 'status', '--root', root, '--task', taskPath], {
     encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024,
@@ -73,31 +70,31 @@ function readTaskStatus(root, taskPath) {
 
 function check(root) {
   const receiptFile = path.join(root, RECEIPT);
-  if (!fs.existsSync(receiptFile)) return result('unknown', 'receipt 缺失', { receiptPath: RECEIPT });
+  let receiptFound;
+  try { receiptFound = readRegular(root, RECEIPT, 'receipt'); }
+  catch (error) { return result('unknown', error.message, { receiptPath: RECEIPT }); }
+  if (receiptFound.error) return result('unknown', receiptFound.error, { receiptPath: RECEIPT });
   let receipt;
-  try { receipt = validateReceipt(JSON.parse(fs.readFileSync(receiptFile, 'utf8'))); }
+  try { receipt = validateReceipt(JSON.parse(fs.readFileSync(receiptFound.absolute, 'utf8'))); }
   catch (error) { return result('unknown', error.message, { receiptPath: RECEIPT }); }
 
-  let currentRoot;
-  try { currentRoot = fs.realpathSync(path.resolve(git(root, ['rev-parse', '--show-toplevel']))); }
-  catch (error) { return result('unknown', error.message, { receipt }); }
-  // Git for Windows may canonicalize the temporary user profile differently from Node's path view; --show-prefix above still proves root invocation.
+  try {
+    if (git(root, ['rev-parse', '--is-inside-work-tree']) !== 'true' || git(root, ['rev-parse', '--show-prefix']) !== '') {
+      return result('unknown', '调用路径不是仓库根', { receipt });
+    }
+  } catch (error) { return result('unknown', error.message, { receipt }); }
   let branch;
   let head;
   let dirty;
   try {
     branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
     head = git(root, ['rev-parse', 'HEAD']);
-    dirty = git(root, ['status', '--porcelain']);
+    dirty = git(root, ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none', '--no-renames']);
   } catch (error) { return result('unknown', error.message, { receipt }); }
   if (dirty) return result('unknown', 'dirty worktree', { receipt, branch, head, dirty });
   if (head !== receipt.expectedHead) return result('unknown', 'HEAD 与 receipt 不一致', { receipt, branch, head });
 
-  if (receipt.taskPath === null) {
-    const tasks = findTasks(root);
-    if (tasks.length !== 1) return result('unknown', tasks.length ? 'ambiguous: 存在多个任务' : 'receipt 缺少任务路径', { receipt, branch, head, tasks });
-    receipt.taskPath = tasks[0];
-  }
+  if (receipt.taskPath === null) return result('unknown', 'receipt 缺少显式 taskPath', { receipt, branch, head });
   const links = {};
   for (const [key, label] of [['taskPath', '任务'], ['ticketPath', '票据'], ['reportPath', '报告']]) {
     const relative = receipt[key];
@@ -107,8 +104,23 @@ function check(root) {
     if (found.error) return result('unknown', found.error, { receipt, branch, head });
     links[key] = found.absolute;
   }
-  if (!fs.readFileSync(links.ticketPath, 'utf8').split(/\r?\n/).some(line => /^\*\*Status:\*\*/.test(line))) {
-    return result('unknown', '票据缺少 Status 字段', { receipt, branch, head });
+  const ticketText = fs.readFileSync(links.ticketPath, 'utf8');
+  const statusLine = ticketText.split(/\r?\n/).find(line => /^\*\*Status:\*\*\s*\S/.test(line));
+  if (!statusLine) return result('unknown', '票据缺少有效 Status 字段', { receipt, branch, head });
+  const ticketStatus = statusLine.replace(/^\*\*Status:\*\*\s*/, '').trim();
+  const normalizedTicketStatus = ticketStatus.toLowerCase();
+  if (normalizedTicketStatus === 'closed' || normalizedTicketStatus === 'done'
+    || normalizedTicketStatus.startsWith('已关闭') || normalizedTicketStatus.startsWith('已完成')) {
+    return result('unknown', '票据已关闭，不提供可执行下一步', { receipt, branch, head, ticketStatus });
+  }
+  const sourceRefMatch = ticketText.match(/^\s*(?:sourceRef|Source ref|来源)\s*[:：]\s*(\S+)\s*$/im);
+  const taskManifestPath = path.join(root, receipt.taskPath, 'manifest.json');
+  if (!fs.existsSync(taskManifestPath)) return result('unknown', `任务清单不存在: ${receipt.taskPath}`, { receipt, branch, head });
+  let taskManifest;
+  try { taskManifest = JSON.parse(fs.readFileSync(taskManifestPath, 'utf8')); }
+  catch { return result('unknown', `任务清单损坏: ${receipt.taskPath}`, { receipt, branch, head }); }
+  if (!sourceRefMatch || !text(taskManifest.sourceRef) || sourceRefMatch[1] !== taskManifest.sourceRef) {
+    return result('unknown', '票据 sourceRef 与任务清单不一致或无法证明绑定', { receipt, branch, head, ticketSourceRef: sourceRefMatch?.[1] ?? null, taskSourceRef: taskManifest.sourceRef ?? null });
   }
 
   const taskFound = readRegular(root, receipt.taskPath, '任务', { directory: true });
@@ -119,6 +131,8 @@ function check(root) {
   if (taskStatus.reconcile) return result('unknown', taskStatus.next?.reason ?? 'task-record reconcile', { receipt, branch, head, taskStatus, outcome: 'reconcile' });
   const next = taskStatus.next;
   if (!next || !NEXT_ACTIONS.has(next.action)) return result('unknown', 'task-record 没有可权威派生的下一步', { receipt, branch, head, taskStatus, outcome: 'unknown' });
+  if ((receipt.phase === 'done' || receipt.phase === 'blocked') && !taskStatus.done) return result('unknown', `receipt phase=${receipt.phase} 与 task-record 未完成冲突`, { receipt, branch, head, taskStatus, outcome: 'reconcile' });
+  if (taskStatus.done && receipt.phase !== 'done') return result('unknown', 'task-record 已完成但 receipt phase 未标记 done', { receipt, branch, head, taskStatus, outcome: 'reconcile' });
   return result('passed', '当前接续指针与仓库状态一致', {
     receipt, branch, head, taskPath: receipt.taskPath, ticketPath: receipt.ticketPath, reportPath: receipt.reportPath,
     phase: receipt.phase, owner: receipt.owner, taskStatus, next,

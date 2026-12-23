@@ -42,6 +42,7 @@
 - 记录：在 `## Log` 追加 `**YYYY-MM-DD 事件**` 条目；历史只追加、不改写。
 - 关票：`Status` 改为已完成或已关闭，`## Log` 登记决议（含被否选项与落选理由），再标记完成。
 - 列票：`find .agents -path "*/issues/*.md"` 后按 `Status` 筛选。
+- 接续记录：当前任务唯一协调者按 `docs/agents/execution.md` P19 手工维护 `.agents/continuation/current.json`；它只指向 task/ticket/report、phase/owner 与 expected HEAD，不是票据或执行记录的第二事实源。worker 不写此指针；关闭票、移动仓库或清理 `.scratch/tasks` 前由协调者核对/替换/移除，完成/放弃时先保存报告。
 
 规格与设计地图仍用远端议题：`gh issue create/view/comment/close/edit`，仓库标识 `Bandersnatch0x/agent-scaffold`。多行正文先保存为 `.scratch/` 下的 UTF-8 文件，再用 `--body-file` 传入。
 
