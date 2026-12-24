@@ -48,8 +48,8 @@ function receipt(root, values = {}) {
   writeFileSync(join(root, '.agents', 'continuation', 'current.json'), JSON.stringify(value));
   return value;
 }
-function check(root) {
-  const result = spawnSync(process.execPath, [CLI, 'check', '--root', root], { encoding: 'utf8', timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+function check(root, env = {}) {
+  const result = spawnSync(process.execPath, [CLI, 'check', '--root', root], { encoding: 'utf8', timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env } });
   return { ...result, json: JSON.parse(result.stdout) };
 }
 
@@ -121,6 +121,9 @@ test('接续：status.showUntrackedFiles=no 下未跟踪文件仍被识别为 di
   assert.equal(run.status, 1); assert.match(run.stdout, /dirty worktree/);
   assert.equal(after.mtimeMs, beforeMtime);
   assert.deepEqual(readFileSync(index), beforeBytes);
+  const legacy = spawnSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  assert.equal(legacy.status, 0, legacy.stderr);
+  assert.equal(legacy.stdout, '', 'status.showUntrackedFiles=no hides the new file from default status');
 });
 
 test('接续：缺失或非法 receipt 明确返回 reconcile', () => {
