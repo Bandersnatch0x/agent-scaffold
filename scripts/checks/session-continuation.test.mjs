@@ -49,7 +49,7 @@ function receipt(root, values = {}) {
   return value;
 }
 function check(root) {
-  const result = spawnSync(process.execPath, [CLI, 'check', '--root', root], { encoding: 'utf8', timeout: 10000 });
+  const result = spawnSync(process.execPath, [CLI, 'check', '--root', root], { encoding: 'utf8', timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
   return { ...result, json: JSON.parse(result.stdout) };
 }
 
@@ -116,7 +116,7 @@ test('接续：status.showUntrackedFiles=no 下未跟踪文件仍被识别为 di
   const before = statSync(index);
   const beforeMtime = before.mtimeMs;
   const beforeBytes = readFileSync(index);
-  const run = spawnSync(process.execPath, [CLI, 'check', '--root', root], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [CLI, 'check', '--root', root], { encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
   const after = statSync(index);
   assert.equal(run.status, 1); assert.match(run.stdout, /dirty worktree/);
   assert.equal(after.mtimeMs, beforeMtime);

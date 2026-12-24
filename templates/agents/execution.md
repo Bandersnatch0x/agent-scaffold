@@ -163,8 +163,8 @@
 ### P19 会话接续
 
 1. 从当前项目的指定会话、任务票、报告和分支恢复意图，先读摘要和决策点；不扫描无关项目或他人的会话。对照当前文件、提交、票和外部回执区分已完成、已变更与待做；不要重做证据充分且仍有效的完成项，也不要把旧自报直接当证明。
-2. 首次接续由唯一协调者手工创建并维护 `.agents/continuation/current.json`；worker 不写此指针。version 1 字段为 `version, taskPath, ticketPath, reportPath, phase, owner, expectedHead`；票据 Status 未关闭且 sourceRef 与 task manifest 一致。`next` 由 `task-record status --root . --task <taskPath>` 派生。新会话只读运行 `node scripts/session-continuation.mjs check --root .`，冲突返回 unknown/reconcile，不执行命令。
-3. 清理 `.scratch/tasks/<task>` 会丢失 attempts，旧 receipt 只能报 missing/unknown；完成/放弃或清理 task 前，唯一协调者保存报告并清除或替换指针。必要能力缺失时明确说明；不伪造旧进程仍活着。
+2. 唯一协调者首次创建并维护 `.agents/continuation/current.json`；worker 不写。Version 1 字段和匹配约束见第 3 步。
+3. Version 1 schema 是固定字段：`version,taskPath,ticketPath,reportPath,phase,owner,expectedHead`。taskPath 指向 task-record 目录，票据 sourceRef 与 manifest 匹配且 Status 未关闭。新会话只读运行 `node scripts/session-continuation.mjs check --root .`；关闭票、phase/task-record、HEAD/dirty、缺记录或未闭合 attempt 返回 unknown/reconcile。清理前协调者保存报告并清理/更新指针；必要能力缺失时明确说明；不伪造旧进程仍活着。
 
 ### P20 安全暂停
 

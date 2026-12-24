@@ -32,9 +32,9 @@ function readRegular(root, relative, label, { directory = false } = {}) {
     if (parent === current) return { error: `${label} 路径祖先不存在` };
     current = parent;
   }
-  for (let parent = current; parent !== root; parent = path.dirname(parent)) {
+  for (let parent = current; parent.toLowerCase() !== root.toLowerCase(); parent = path.dirname(parent)) {
     if (fs.lstatSync(parent).isSymbolicLink()) return { error: `${label} 含符号链接祖先` };
-    if (path.dirname(parent) === parent && parent !== root) return { error: `${label} 祖先遍历越出仓库` };
+    if (path.dirname(parent) === parent && parent.toLowerCase() !== root.toLowerCase()) return { error: `${label} 祖先遍历越出仓库` };
   }
   if (!fs.existsSync(absolute)) return { error: `${label} 不存在: ${relative}` };
   const stat = fs.lstatSync(absolute);
