@@ -113,10 +113,11 @@ function check(root) {
     return result('unknown', normalizedTicketStatus === 'closed' || normalizedTicketStatus.startsWith('已关闭') || normalizedTicketStatus.startsWith('已完成') ? '票据已关闭，不提供可执行下一步' : '票据 Status 非 open，要求人工对账', { receipt, branch, head, ticketStatus });
   }
   const sourceRefMatch = ticketText.match(/^\s*(?:sourceRef|Source ref|来源)\s*[:：]\s*(\S+)\s*$/im);
-  const taskManifestPath = path.join(root, receipt.taskPath, 'manifest.json');
-  if (!fs.existsSync(taskManifestPath)) return result('unknown', `任务清单不存在: ${receipt.taskPath}`, { receipt, branch, head });
+  const manifestRelative = `${receipt.taskPath}/manifest.json`;
+  const manifestFile = readRegular(root, manifestRelative, '任务清单');
+  if (manifestFile.error) return result('unknown', manifestFile.error, { receipt, branch, head });
   let taskManifest;
-  try { taskManifest = JSON.parse(fs.readFileSync(taskManifestPath, 'utf8')); }
+  try { taskManifest = JSON.parse(fs.readFileSync(manifestFile.absolute, 'utf8')); }
   catch { return result('unknown', `任务清单损坏: ${receipt.taskPath}`, { receipt, branch, head }); }
   if (!sourceRefMatch || !text(taskManifest.sourceRef) || sourceRefMatch[1] !== taskManifest.sourceRef) {
     return result('unknown', '票据 sourceRef 与任务清单不一致或无法证明绑定', { receipt, branch, head, ticketSourceRef: sourceRefMatch?.[1] ?? null, taskSourceRef: taskManifest.sourceRef ?? null });

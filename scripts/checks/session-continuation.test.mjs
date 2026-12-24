@@ -102,15 +102,14 @@ test('接续：Windows 大小写盘符路径有界拒绝', () => {
   assert.equal(result.status, 1); assert.equal(result.json.state, 'unknown'); assert.match(result.json.reason, /路径无效/);
 });
 
-test('接续：任务目录外部链接的 manifest 内容不得被读取', () => {
-  const root = makeRoot();
+test('接续：manifest 文件外部链接不会加载内容', () => {
+  const root = makeRoot(); writeTaskManifest(root); receipt(root);
   const outside = mkdtempSync(join(tmpdir(), 'session-continuation-manifest-outside-'));
   writeFileSync(join(outside, 'manifest.json'), JSON.stringify({ sourceRef: 'sentinel:outside-manifest' }));
-  mkdirSync(join(root, '.scratch', 'tasks'), { recursive: true });
-  symlinkSync(outside, join(root, '.scratch', 'tasks', 'current'), 'junction');
-  receipt(root);
+  const manifest = join(root, '.scratch/tasks/current/manifest.json');
+  unlinkSync(manifest); symlinkSync(join(outside, 'manifest.json'), manifest, 'file');
   const checked = check(root);
-  assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /符号链接|任务/);
+  assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /符号链接|任务|manifest/);
   assert.doesNotMatch(JSON.stringify(checked.json), /sentinel:outside-manifest/);
 });
 
