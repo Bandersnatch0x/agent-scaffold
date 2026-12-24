@@ -109,9 +109,8 @@ function check(root) {
   if (!statusLine) return result('unknown', '票据缺少有效 Status 字段', { receipt, branch, head });
   const ticketStatus = statusLine.replace(/^\*\*Status:\*\*\s*/, '').trim();
   const normalizedTicketStatus = ticketStatus.toLowerCase();
-  if (normalizedTicketStatus === 'closed' || normalizedTicketStatus === 'done'
-    || normalizedTicketStatus.startsWith('已关闭') || normalizedTicketStatus.startsWith('已完成')) {
-    return result('unknown', '票据已关闭，不提供可执行下一步', { receipt, branch, head, ticketStatus });
+  if (normalizedTicketStatus !== 'open') {
+    return result('unknown', normalizedTicketStatus === 'closed' || normalizedTicketStatus.startsWith('已关闭') || normalizedTicketStatus.startsWith('已完成') ? '票据已关闭，不提供可执行下一步' : '票据 Status 非 open，要求人工对账', { receipt, branch, head, ticketStatus });
   }
   const sourceRefMatch = ticketText.match(/^\s*(?:sourceRef|Source ref|来源)\s*[:：]\s*(\S+)\s*$/im);
   const taskManifestPath = path.join(root, receipt.taskPath, 'manifest.json');

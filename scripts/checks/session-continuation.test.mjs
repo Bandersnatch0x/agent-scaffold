@@ -79,6 +79,13 @@ test('接续：A 票指针不能接上 B 的任务', () => {
   assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /sourceRef|票据绑定/);
 });
 
+test('接续：非法非空票据 Status 不能返回 run', () => {
+  const root = makeRoot(); writeTaskManifest(root); receipt(root);
+  const ticket = join(root, '.agents/work/issues/01-current.md'); writeFileSync(ticket, '# Current\n\n**Status:** pending\n\nsourceRef: local:ticket/current\n');
+  const checked = check(root);
+  assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /Status|状态/);
+});
+
 test('接续：关闭票或 done 阶段冲突不能返回 run', () => {
   const root = makeRoot(); writeTaskManifest(root); receipt(root);
   const ticket = join(root, '.agents/work/issues/01-current.md'); writeFileSync(ticket, '# Current\n\n**Status:** 已关闭\n\nsourceRef: local:ticket/current\n');
@@ -93,6 +100,18 @@ test('接续：Windows 大小写盘符路径有界拒绝', () => {
   const root = makeRoot(); writeTaskManifest(root); receipt(root, { reportPath: `${root[0].toLowerCase()}:${root.slice(2)}\\agents\\work\\report.md` });
   const result = check(root);
   assert.equal(result.status, 1); assert.equal(result.json.state, 'unknown'); assert.match(result.json.reason, /路径无效/);
+});
+
+test('接续：任务目录外部链接的 manifest 内容不得被读取', () => {
+  const root = makeRoot();
+  const outside = mkdtempSync(join(tmpdir(), 'session-continuation-manifest-outside-'));
+  writeFileSync(join(outside, 'manifest.json'), JSON.stringify({ sourceRef: 'sentinel:outside-manifest' }));
+  mkdirSync(join(root, '.scratch', 'tasks'), { recursive: true });
+  symlinkSync(outside, join(root, '.scratch', 'tasks', 'current'), 'junction');
+  receipt(root);
+  const checked = check(root);
+  assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /符号链接|任务/);
+  assert.doesNotMatch(JSON.stringify(checked.json), /sentinel:outside-manifest/);
 });
 
 test('接续：receipt 祖先链接在读取前拒绝', () => {
