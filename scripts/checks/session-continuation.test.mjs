@@ -1,9 +1,9 @@
 // 本仓自加：当前任务接续入口的真实 CLI 回归。
-import { test, beforeEach } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, unlinkSync, symlinkSync, renameSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -11,9 +11,13 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = join(REPO, 'scripts', 'session-continuation.mjs');
 const RECORDER = join(REPO, 'scripts', 'task-record.mjs');
 const FIXTURES = new Set();
+function fixtureDir(prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  FIXTURES.add(dir);
+  return dir;
+}
 const makeRoot = () => {
-  const root = mkdtempSync(join(tmpdir(), 'session-continuation-'));
-  FIXTURES.add(root);
+  const root = fixtureDir('session-continuation-');
   mkdirSync(join(root, '.agents', 'work', 'issues'), { recursive: true });
   mkdirSync(join(root, '.scratch'), { recursive: true });
   writeFileSync(join(root, '.gitignore'), '.agents/\n.scratch/\n');
@@ -28,7 +32,7 @@ const makeRoot = () => {
 };
 const cleanup = () => { for (const root of FIXTURES) rmSync(root, { recursive: true, force: true }); FIXTURES.clear(); };
 process.once('exit', cleanup);
-beforeEach(cleanup);
+afterEach(cleanup);
 
 function writeTaskManifest(root, task = '.scratch/tasks/current', { command = true, sourceRef = 'local:ticket/current' } = {}) {
   const manifest = {
@@ -48,8 +52,12 @@ function receipt(root, values = {}) {
   writeFileSync(join(root, '.agents', 'continuation', 'current.json'), JSON.stringify(value));
   return value;
 }
-function check(root, env = {}) {
-  const result = spawnSync(process.execPath, [CLI, 'check', '--root', root], { encoding: 'utf8', timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env } });
+function check(root, nodeArgs = []) {
+  const result = spawnSync(process.execPath, [...nodeArgs, CLI, 'check', '--root', root], {
+    encoding: 'utf8', timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+  });
+  assert.ifError(result.error);
+  assert.ok(result.stdout, result.stderr);
   return { ...result, json: JSON.parse(result.stdout) };
 }
 
@@ -79,12 +87,23 @@ test('接续：A 票指针不能接上 B 的任务', () => {
   assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /sourceRef|票据绑定/);
 });
 
-test('接续：非法非空票据 Status 不能返回 run', () => {
-  const root = makeRoot(); writeTaskManifest(root); receipt(root);
-  const ticket = join(root, '.agents/work/issues/01-current.md'); writeFileSync(ticket, '# Current\n\n**Status:** pending\n\nsourceRef: local:ticket/current\n');
-  const checked = check(root);
-  assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /Status|状态/);
-});
+for (const statuses of [
+  ['pending'], ['OPEN'], ['garbage'], [''], [], ['closed'], ['done'], ['open '],
+  ['open', 'garbage'], ['open', 'open'], ['', 'open'], ['open', ''],
+]) {
+  test(`接续：票据 Status ${JSON.stringify(statuses)} 不得给出执行建议`, () => {
+    const root = makeRoot();
+    writeTaskManifest(root, undefined, { command: statuses[0] !== 'garbage' });
+    const { ticketPath } = receipt(root);
+    const lines = statuses.map(value => `**Status:** ${value}`).join('\n');
+    writeFileSync(join(root, ticketPath), `# Current\n\n${lines}\n\nsourceRef: local:ticket/current\n`);
+    const checked = check(root);
+    assert.equal(checked.status, 1, checked.stdout);
+    assert.equal(checked.json.state, 'unknown');
+    assert.match(checked.json.reason, /Status|状态|票据已关闭/);
+    assert.equal(checked.json.next, undefined);
+  });
+}
 
 test('接续：关闭票或 done 阶段冲突不能返回 run', () => {
   const root = makeRoot(); writeTaskManifest(root); receipt(root);
@@ -102,20 +121,78 @@ test('接续：Windows 大小写盘符路径有界拒绝', () => {
   assert.equal(result.status, 1); assert.equal(result.json.state, 'unknown'); assert.match(result.json.reason, /路径无效/);
 });
 
-test('接续：manifest 文件外部链接不会加载内容', () => {
-  const root = makeRoot(); writeTaskManifest(root); receipt(root);
-  const outside = mkdtempSync(join(tmpdir(), 'session-continuation-manifest-outside-'));
-  writeFileSync(join(outside, 'manifest.json'), JSON.stringify({ sourceRef: 'sentinel:outside-manifest' }));
-  const manifest = join(root, '.scratch/tasks/current/manifest.json');
-  unlinkSync(manifest); symlinkSync(join(outside, 'manifest.json'), manifest, 'file');
-  const checked = check(root);
-  assert.equal(checked.status, 1); assert.equal(checked.json.state, 'unknown'); assert.match(checked.json.reason, /符号链接|任务|manifest/);
-  assert.doesNotMatch(JSON.stringify(checked.json), /sentinel:outside-manifest/);
+const SENTINEL = 'sentinel:outside-manifest';
+// 只在被测 CLI 进程中观察原始读数和解析输入，不改变返回值，也不依赖 CLI 把内容打印出来。
+const observeManifest = ['--import', `data:text/javascript,${encodeURIComponent(`
+  import fs from 'node:fs';
+  import { syncBuiltinESMExports } from 'node:module';
+  const exists = fs.existsSync;
+  const read = fs.readFileSync;
+  const parse = JSON.parse;
+  fs.existsSync = file => {
+    if (String(file).endsWith('manifest.json')) process.stderr.write(' manifest-probe');
+    return exists(file);
+  };
+  fs.readFileSync = (...args) => {
+    const bytes = read(...args);
+    if (String(bytes).includes('${SENTINEL}')) process.stderr.write(' sentinel-read');
+    return bytes;
+  };
+  JSON.parse = (input, ...args) => {
+    if (String(input).includes('${SENTINEL}')) process.stderr.write(' sentinel-parse');
+    return parse(input, ...args);
+  };
+  syncBuiltinESMExports();
+  process.stderr.write('observer-ready');
+`)}`];
+
+test('接续：普通 manifest 的读取和解析均能触发哨兵', () => {
+  const root = makeRoot();
+  writeTaskManifest(root, undefined, { sourceRef: SENTINEL });
+  receipt(root);
+  const checked = check(root, observeManifest);
+  assert.equal(checked.status, 1);
+  assert.equal(checked.json.taskSourceRef, SENTINEL);
+  assert.match(checked.stderr, /observer-ready/);
+  assert.match(checked.stderr, /sentinel-read sentinel-parse/);
+});
+
+for (const [label, relative, type] of [
+  ['文件', '.scratch/tasks/current/manifest.json', 'file'],
+  ['任务目录', '.scratch/tasks/current', 'junction'],
+  ['任务祖先', '.scratch/tasks', 'junction'],
+]) {
+  test(`接续：manifest ${label}为仓外链接时不读取或解析哨兵`, () => {
+    const root = makeRoot();
+    writeTaskManifest(root, undefined, { sourceRef: SENTINEL });
+    receipt(root);
+    const link = join(root, relative);
+    const target = join(fixtureDir('session-continuation-manifest-outside-'), basename(link));
+    renameSync(link, target);
+    symlinkSync(target, link, type);
+    const checked = check(root, observeManifest);
+    assert.equal(checked.status, 1);
+    assert.equal(checked.json.state, 'unknown');
+    assert.equal(checked.json.next, undefined);
+    assert.match(checked.stderr, /observer-ready/);
+    assert.doesNotMatch(checked.stderr, /sentinel-read|sentinel-parse/);
+    assert.doesNotMatch(checked.stderr, /manifest-probe/);
+    assert.match(checked.json.reason, /符号链接/);
+    assert.ok(!checked.stdout.includes(SENTINEL));
+  });
+}
+
+test('接续：manifest 先校验路径并处理错误，再读取已校验的文件', () => {
+  const source = readFileSync(CLI, 'utf8');
+  const guard = source.indexOf('const manifestFile = readRegular(root, manifestRelative,');
+  const reject = source.indexOf('if (manifestFile.error) return');
+  const read = source.indexOf('JSON.parse(fs.readFileSync(manifestFile.absolute,');
+  assert.ok(guard >= 0 && guard < reject && reject < read, '缺少读取前的 manifest 路径检查');
 });
 
 test('接续：receipt 祖先链接在读取前拒绝', () => {
   const root = makeRoot(); writeTaskManifest(root); receipt(root);
-  const outside = mkdtempSync(join(tmpdir(), 'continuation-receipt-outside-'));
+  const outside = fixtureDir('continuation-receipt-outside-');
   writeFileSync(join(outside, 'current.json'), readFileSync(join(root, '.agents/continuation/current.json')));
   const continuation = join(root, '.agents/continuation');
   const moved = join(root, '.agents/continuation-original');

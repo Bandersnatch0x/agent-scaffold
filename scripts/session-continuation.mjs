@@ -26,20 +26,19 @@ function readRegular(root, relative, label, { directory = false } = {}) {
   if (!relativePath(relative)) return { error: `${label} 路径无效` };
   const absolute = path.resolve(root, relative);
   if (!absolute.toLowerCase().startsWith(`${root.toLowerCase()}${path.sep}`)) return { error: `${label} 越出仓库` };
-  let current = absolute;
-  while (!fs.existsSync(current)) {
-    const parent = path.dirname(current);
-    if (parent === current) return { error: `${label} 路径祖先不存在` };
-    current = parent;
+  const parts = relative.split('/');
+  let current = root;
+  for (const [index, part] of parts.entries()) {
+    current = path.join(current, part);
+    const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (!stat) return { error: `${label} 不存在: ${relative}` };
+    if (stat.isSymbolicLink()) return { error: `${label} 路径含符号链接` };
+    const needsDirectory = directory || index < parts.length - 1;
+    if (needsDirectory ? !stat.isDirectory() : !stat.isFile()) {
+      return { error: `${label} 不是${needsDirectory ? '目录' : '普通文件'}: ${relative}` };
+    }
   }
-  for (let parent = current; parent.toLowerCase() !== root.toLowerCase(); parent = path.dirname(parent)) {
-    if (fs.lstatSync(parent).isSymbolicLink()) return { error: `${label} 含符号链接祖先` };
-    if (path.dirname(parent) === parent && parent.toLowerCase() !== root.toLowerCase()) return { error: `${label} 祖先遍历越出仓库` };
-  }
-  if (!fs.existsSync(absolute)) return { error: `${label} 不存在: ${relative}` };
-  const stat = fs.lstatSync(absolute);
-  if (stat.isSymbolicLink() || (!directory && !stat.isFile()) || (directory && !stat.isDirectory())) return { error: `${label} 不是${directory ? '目录' : '普通文件'}: ${relative}` };
-  return { absolute };
+  return { absolute: current };
 }
 
 function git(root, args) {
@@ -105,12 +104,13 @@ function check(root) {
     links[key] = found.absolute;
   }
   const ticketText = fs.readFileSync(links.ticketPath, 'utf8');
-  const statusLine = ticketText.split(/\r?\n/).find(line => /^\*\*Status:\*\*\s*\S/.test(line));
-  if (!statusLine) return result('unknown', '票据缺少有效 Status 字段', { receipt, branch, head });
-  const ticketStatus = statusLine.replace(/^\*\*Status:\*\*\s*/, '').trim();
-  const normalizedTicketStatus = ticketStatus.toLowerCase();
-  if (normalizedTicketStatus !== 'open') {
-    return result('unknown', normalizedTicketStatus === 'closed' || normalizedTicketStatus.startsWith('已关闭') || normalizedTicketStatus.startsWith('已完成') ? '票据已关闭，不提供可执行下一步' : '票据 Status 非 open，要求人工对账', { receipt, branch, head, ticketStatus });
+  const statusLines = ticketText.split(/\r\n?|\n/).filter(line => /^\s*\*\*Status:\*\*/.test(line));
+  if (statusLines.length !== 1) return result('unknown', '票据 Status 缺失或重复，要求人工对账', { receipt, branch, head });
+  const ticketStatus = statusLines[0].replace(/^\*\*Status:\*\* ?/, '');
+  if (ticketStatus !== 'open') {
+    const closed = ticketStatus === 'closed' || ticketStatus === 'done' || ticketStatus.startsWith('已关闭') || ticketStatus.startsWith('已完成');
+    const reason = closed ? '票据已关闭，不提供可执行下一步' : '票据 Status 非规范 open，要求人工对账';
+    return result('unknown', reason, { receipt, branch, head, ticketStatus });
   }
   const sourceRefMatch = ticketText.match(/^\s*(?:sourceRef|Source ref|来源)\s*[:：]\s*(\S+)\s*$/im);
   const manifestRelative = `${receipt.taskPath}/manifest.json`;
